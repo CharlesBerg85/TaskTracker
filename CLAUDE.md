@@ -30,6 +30,7 @@ under issue #1 one small subitem at a time.
 
 - Small PRs: one issue subitem per PR, nothing outside its scope.
 - Tests with every change; `npm test` and `npm run build` pass before a PR opens.
+- CI (`.github/workflows/ci.yml`) must be green before a PR is merged.
 - Never rebase a pushed branch; bring it up to date with `git merge origin/main`.
 - json-server rewrites `db.json` when the app is used. Restore it with
   `git checkout -- db.json` before committing.
