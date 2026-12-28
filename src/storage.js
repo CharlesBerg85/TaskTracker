@@ -1,16 +1,20 @@
+import { addDays, isDue, toDateKey } from './dueDate'
+
 // Tasks live in the browser's localStorage under one versioned key.
 // Bump the version in the key when the stored shape changes.
 export const STORAGE_KEY = 'tasktracker.tasks.v1'
 
 // Shown on the first visit only. Once anything is stored under the key,
-// even an empty list, the samples never come back.
-export const SAMPLE_TASKS = [
-  { id: 'sample-1', text: 'Water the lettuce', day: 'Today 8:00am', reminder: true },
-  { id: 'sample-2', text: 'Book a dentist appointment', day: 'Friday 2:00pm', reminder: false },
-  { id: 'sample-3', text: 'Double-click a task to toggle its reminder', day: '', reminder: false },
-]
-
-const sampleTasks = () => SAMPLE_TASKS.map((task) => ({ ...task }))
+// even an empty list, the samples never come back. Their due dates are set
+// from the day of that first visit.
+export const createSampleTasks = (now = new Date()) => {
+  const today = toDateKey(now)
+  return [
+    { id: 'sample-1', text: 'Water the lettuce', day: '', due: `${today}T08:00`, reminder: true },
+    { id: 'sample-2', text: 'Book a dentist appointment', day: '', due: addDays(today, 1), reminder: false },
+    { id: 'sample-3', text: 'Use the bell to turn a reminder on or off', day: '', due: '', reminder: false },
+  ]
+}
 
 // Reading `window.localStorage` itself can throw (blocked cookies, sandboxed
 // frames), so every access goes through here.
@@ -26,6 +30,8 @@ const isId = (id) =>
   (typeof id === 'string' && id !== '') || Number.isFinite(id)
 
 // Keep only entries that look like tasks, and fill in the optional fields.
+// `due` is the due date (see dueDate.js). `day` is the free text that tasks
+// saved before due dates had instead; it is kept so they still show it.
 const cleanTasks = (value) => {
   if (!Array.isArray(value)) return []
 
@@ -40,6 +46,7 @@ const cleanTasks = (value) => {
       id: item.id,
       text: item.text,
       day: typeof item.day === 'string' ? item.day : '',
+      due: isDue(item.due) ? item.due : '',
       reminder: item.reminder === true,
     })
   }
@@ -52,17 +59,17 @@ const cleanTasks = (value) => {
 // - unparsable JSON or a wrong shape: returns what can be salvaged, or []
 export const loadTasks = () => {
   const storage = getStorage()
-  if (!storage) return sampleTasks()
+  if (!storage) return createSampleTasks()
 
   let raw
   try {
     raw = storage.getItem(STORAGE_KEY)
   } catch {
-    return sampleTasks()
+    return createSampleTasks()
   }
 
   if (raw === null) {
-    const tasks = sampleTasks()
+    const tasks = createSampleTasks()
     saveTasks(tasks)
     return tasks
   }

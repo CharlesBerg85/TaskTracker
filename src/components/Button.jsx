@@ -1,11 +1,13 @@
-const Button = ({ color = 'steelblue', text, onClick }) => {
-  return ( 
+const Button = ({ color = 'steelblue', text, onClick, ...rest }) => {
+  return (
     <button
-        onClick={onClick} 
-        style={{ backgroundColor: color }}
-        className='btn'
+      type='button'
+      onClick={onClick}
+      style={{ backgroundColor: color }}
+      className='btn'
+      {...rest}
     >
-        {text}
+      {text}
     </button>
   )
 }

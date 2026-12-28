@@ -41,8 +41,12 @@ body {
   font-family: inherit;
 }
 
-.btn:focus {
-  outline: none;
+/* Keyboard users need to see where they are. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid steelblue;
+  outline-offset: 2px;
 }
 
 .btn:active {
@@ -65,10 +69,43 @@ body {
   border-left: 5px solid green;
 }
 
-.task h3 {
+.task-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.task h3 {
+  overflow-wrap: anywhere;
+}
+
+.task-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 18px;
+  color: #555;
+}
+
+.icon-btn:hover {
+  background: #e2e2e2;
+}
+
+.empty {
+  margin: 5px;
 }
 
 .add-form {
@@ -91,6 +128,49 @@ body {
   font-size: 17px;
 }
 
+.form-error {
+  margin: 0 5px;
+  color: #b00020;
+  font-size: 14px;
+}
+
+.due {
+  border: none;
+}
+
+.due-fields {
+  display: flex;
+  gap: 15px;
+}
+
+.due-fields > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 5px;
+}
+
+.chip {
+  padding: 5px 12px;
+  background: #fff;
+  color: steelblue;
+  border: 1px solid steelblue;
+  border-radius: 15px;
+  cursor: pointer;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.chip[aria-pressed='true'] {
+  background: steelblue;
+  color: #fff;
+}
+
 .form-control-check {
   display: flex;
   align-items: center;
@@ -109,4 +189,13 @@ body {
 footer {
   margin-top: 30px;
   text-align: center;
+}
+
+.about p,
+.about ul {
+  margin: 10px 0;
+}
+
+.about ul {
+  padding-left: 20px;
 }
