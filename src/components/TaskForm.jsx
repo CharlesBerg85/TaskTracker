@@ -110,6 +110,9 @@ const TaskForm = ({
             <input
               id={`${id}-date`}
               type='date'
+              // Without a max, browsers accept a five-digit year, which is
+              // not a due date this app can store.
+              max='9999-12-31'
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />

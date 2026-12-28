@@ -573,6 +573,17 @@ describe('add form', () => {
     expect(screen.getByText('Today 3:00 PM')).toBeInTheDocument()
   })
 
+  test('the date cannot have a five-digit year, in the add form or the edit form', () => {
+    storeTasks([{ id: 'a', ...plain('Plant basil') }])
+    render(<App />)
+    openForm()
+    fireEvent.click(editButton('Plant basil'))
+
+    const dates = screen.getAllByLabelText('Date')
+    expect(dates).toHaveLength(2)
+    for (const date of dates) expect(date).toHaveAttribute('max', '9999-12-31')
+  })
+
   test('the form is empty again after saving', () => {
     storeTasks([])
     render(<App />)
