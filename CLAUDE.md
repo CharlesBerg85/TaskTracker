@@ -8,13 +8,13 @@ under issue #1 one small subitem at a time.
 
 - React 19, React Router 7 (`react-router-dom`), `react-icons`
 - Vite for dev and build, Vitest with jsdom and Testing Library for tests
-- `json-server` serves `db.json` on port 5000; `src/App.jsx` fetches
-  `http://localhost:5000/tasks` directly
+- Tasks live in the browser's localStorage under one versioned key
+  (`tasktracker.tasks.v1`); `src/storage.js` is the only code that touches it.
+  There is no backend
 
 ## Commands
 
 - `npm run dev`: Vite dev server on http://localhost:5173
-- `npm run server`: json-server on port 5000; the app shows no tasks without it
 - `npm test`: run the Vitest suite once
 - `npm run build`: production build into `dist/`
 - `npm run preview`: serve the built app
@@ -22,9 +22,10 @@ under issue #1 one small subitem at a time.
 ## Layout
 
 - `index.html`: Vite entry page, loads `src/main.jsx`
-- `src/App.jsx`: state, data calls and routes
+- `src/App.jsx`: state and routes
+- `src/storage.js`: load and save tasks, sample tasks for the first visit, ids
 - `src/components/`: one component per file, `.jsx`
-- `src/*.test.jsx`: tests, next to the code they cover
+- `src/*.test.js` and `src/*.test.jsx`: tests, next to the code they cover
 
 ## Conventions
 
@@ -32,6 +33,6 @@ under issue #1 one small subitem at a time.
 - Tests with every change; `npm test` and `npm run build` pass before a PR opens.
 - CI (`.github/workflows/ci.yml`) must be green before a PR is merged.
 - Never rebase a pushed branch; bring it up to date with `git merge origin/main`.
-- json-server rewrites `db.json` when the app is used. Restore it with
-  `git checkout -- db.json` before committing.
+- Read and write tasks through `src/storage.js`, never `localStorage` directly.
+  Change the version in its key when the stored shape changes.
 - Default parameters for props, no `prop-types` or `defaultProps`.
