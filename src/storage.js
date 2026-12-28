@@ -1,0 +1,108 @@
+// Tasks live in the browser's localStorage under one versioned key.
+// Bump the version in the key when the stored shape changes.
+export const STORAGE_KEY = 'tasktracker.tasks.v1'
+
+// Shown on the first visit only. Once anything is stored under the key,
+// even an empty list, the samples never come back.
+export const SAMPLE_TASKS = [
+  { id: 'sample-1', text: 'Water the lettuce', day: 'Today 8:00am', reminder: true },
+  { id: 'sample-2', text: 'Book a dentist appointment', day: 'Friday 2:00pm', reminder: false },
+  { id: 'sample-3', text: 'Double-click a task to toggle its reminder', day: '', reminder: false },
+]
+
+const sampleTasks = () => SAMPLE_TASKS.map((task) => ({ ...task }))
+
+// Reading `window.localStorage` itself can throw (blocked cookies, sandboxed
+// frames), so every access goes through here.
+const getStorage = () => {
+  try {
+    return globalThis.localStorage ?? null
+  } catch {
+    return null
+  }
+}
+
+const isId = (id) =>
+  (typeof id === 'string' && id !== '') || Number.isFinite(id)
+
+// Keep only entries that look like tasks, and fill in the optional fields.
+const cleanTasks = (value) => {
+  if (!Array.isArray(value)) return []
+
+  const seen = new Set()
+  const tasks = []
+  for (const item of value) {
+    if (item === null || typeof item !== 'object') continue
+    if (!isId(item.id) || typeof item.text !== 'string') continue
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    tasks.push({
+      id: item.id,
+      text: item.text,
+      day: typeof item.day === 'string' ? item.day : '',
+      reminder: item.reminder === true,
+    })
+  }
+  return tasks
+}
+
+// Returns the stored tasks. Never throws:
+// - nothing stored yet: stores and returns the sample tasks
+// - storage unavailable: returns the sample tasks, kept in memory only
+// - unparsable JSON or a wrong shape: returns what can be salvaged, or []
+export const loadTasks = () => {
+  const storage = getStorage()
+  if (!storage) return sampleTasks()
+
+  let raw
+  try {
+    raw = storage.getItem(STORAGE_KEY)
+  } catch {
+    return sampleTasks()
+  }
+
+  if (raw === null) {
+    const tasks = sampleTasks()
+    saveTasks(tasks)
+    return tasks
+  }
+
+  try {
+    return cleanTasks(JSON.parse(raw))
+  } catch {
+    return []
+  }
+}
+
+// Returns true when the tasks were written, false when storage is missing,
+// full or blocked. Never throws.
+export const saveTasks = (tasks) => {
+  const storage = getStorage()
+  if (!storage) return false
+
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(tasks))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Calls `onChange` with the fresh list when another tab changes the stored
+// tasks, so two open tabs do not overwrite each other's work. The browser only
+// fires `storage` in the tabs that did not make the change. Returns a function
+// that stops listening.
+export const subscribeToTasks = (onChange) => {
+  const onStorage = (event) => {
+    // `key` is null when the other tab cleared all of localStorage.
+    if (event.key === STORAGE_KEY || event.key === null) onChange(loadTasks())
+  }
+
+  globalThis.addEventListener?.('storage', onStorage)
+  return () => globalThis.removeEventListener?.('storage', onStorage)
+}
+
+// `crypto.randomUUID` only exists in secure contexts (https and localhost).
+export const createTaskId = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
