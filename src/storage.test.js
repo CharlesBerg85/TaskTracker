@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  OLD_STORAGE_KEYS,
   STORAGE_KEY,
   createSampleTasks,
   createTaskId,
@@ -59,9 +60,9 @@ describe('later visits', () => {
 
   test('returns what was saved', () => {
     const tasks = [
-      { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04T15:00', reminder: true },
-      { id: 7, text: 'Thin the carrots', day: '', due: '2027-01-05', reminder: false },
-      { id: 'c', text: 'Stake the tomatoes', day: '', due: '', reminder: false },
+      { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04T15:00', reminder: true, done: true },
+      { id: 7, text: 'Thin the carrots', day: '', due: '2027-01-05', reminder: false, done: false },
+      { id: 'c', text: 'Stake the tomatoes', day: '', due: '', reminder: false, done: false },
     ]
 
     expect(saveTasks(tasks)).toBe(true)
@@ -78,8 +79,8 @@ describe('later visits', () => {
     )
 
     expect(loadTasks()).toEqual([
-      { id: 'a', text: 'Plant basil', day: 'Monday 9:00am', due: '', reminder: true },
-      { id: 7, text: 'Thin the carrots', day: '', due: '', reminder: false },
+      { id: 'a', text: 'Plant basil', day: 'Monday 9:00am', due: '', reminder: true, done: false },
+      { id: 7, text: 'Thin the carrots', day: '', due: '', reminder: false, done: false },
     ])
   })
 
@@ -87,7 +88,7 @@ describe('later visits', () => {
     saveTasks([{ id: 'a', text: 'Plant basil', due: '2027-01-04', reminder: false }])
 
     expect(loadTasks()).toEqual([
-      { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04', reminder: false },
+      { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04', reminder: false, done: false },
     ])
   })
 
@@ -103,8 +104,97 @@ describe('later visits', () => {
     )
 
     expect(loadTasks()).toEqual([
-      { id: 'a', text: 'Plant basil', day: 'Soon', due: '', reminder: false },
+      { id: 'a', text: 'Plant basil', day: 'Soon', due: '', reminder: false, done: false },
     ])
+  })
+})
+
+describe('done', () => {
+  test.each([
+    ['missing', undefined],
+    ['a string', 'yes'],
+    ['a number', 1],
+    ['null', null],
+  ])('a done that is %s loads as not done', (_name, done) => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([{ id: 'a', text: 'Plant basil', done }])
+    )
+
+    expect(loadTasks()[0].done).toBe(false)
+  })
+})
+
+describe('tasks from the version before', () => {
+  const [V1_KEY] = OLD_STORAGE_KEYS
+  const V1_TASKS = [
+    { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04T15:00', reminder: true },
+    { id: 7, text: 'Thin the carrots', day: 'Monday 9:00am', reminder: false },
+    { id: 'c', text: 'Stake the tomatoes', day: '', due: '', reminder: false },
+  ]
+  const MIGRATED = [
+    { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04T15:00', reminder: true, done: false },
+    { id: 7, text: 'Thin the carrots', day: 'Monday 9:00am', due: '', reminder: false, done: false },
+    { id: 'c', text: 'Stake the tomatoes', day: '', due: '', reminder: false, done: false },
+  ]
+
+  test('the keys are different', () => {
+    expect(V1_KEY).toBe('tasktracker.tasks.v1')
+    expect(STORAGE_KEY).not.toBe(V1_KEY)
+  })
+
+  test('every task comes along, in order, as not done', () => {
+    localStorage.setItem(V1_KEY, JSON.stringify(V1_TASKS))
+
+    expect(loadTasks()).toEqual(MIGRATED)
+  })
+
+  test('they are moved to the new key and the old key is removed', () => {
+    localStorage.setItem(V1_KEY, JSON.stringify(V1_TASKS))
+
+    loadTasks()
+
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toEqual(MIGRATED)
+    expect(localStorage.getItem(V1_KEY)).toBeNull()
+    expect(loadTasks()).toEqual(MIGRATED)
+  })
+
+  test('an empty old list stays empty: no sample tasks', () => {
+    localStorage.setItem(V1_KEY, '[]')
+
+    expect(loadTasks()).toEqual([])
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('[]')
+  })
+
+  test('tasks already under the new key win, and the old key is left alone', () => {
+    const current = [
+      { id: 'z', text: 'Sow the peas', day: '', due: '', reminder: false, done: true },
+    ]
+    saveTasks(current)
+    localStorage.setItem(V1_KEY, JSON.stringify(V1_TASKS))
+
+    expect(loadTasks()).toEqual(current)
+    expect(localStorage.getItem(V1_KEY)).not.toBeNull()
+  })
+
+  test('when the new key cannot be written, the old tasks are shown and kept', () => {
+    localStorage.setItem(V1_KEY, JSON.stringify(V1_TASKS))
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+
+    expect(loadTasks()).toEqual(MIGRATED)
+    expect(JSON.parse(localStorage.getItem(V1_KEY))).toEqual(V1_TASKS)
+  })
+
+  test.each([
+    ['unparsable', '{not json'],
+    ['not a list', '{"tasks":[]}'],
+  ])('an old value that is %s is left alone and the samples are shown', (_name, raw) => {
+    localStorage.setItem(V1_KEY, raw)
+
+    expect(loadTasks()).toEqual(SAMPLE_TASKS)
+    expect(localStorage.getItem(V1_KEY)).toBe(raw)
   })
 })
 
@@ -142,8 +232,8 @@ describe('bad data', () => {
     )
 
     expect(loadTasks()).toEqual([
-      { id: 'ok', text: 'Keep me', day: 'Today', due: '', reminder: true },
-      { id: 2, text: 'Fill my blanks', day: '', due: '', reminder: false },
+      { id: 'ok', text: 'Keep me', day: 'Today', due: '', reminder: true, done: false },
+      { id: 2, text: 'Fill my blanks', day: '', due: '', reminder: false, done: false },
     ])
   })
 })
@@ -191,7 +281,7 @@ describe('subscribeToTasks', () => {
     const onChange = vi.fn()
     const unsubscribe = subscribeToTasks(onChange)
     const tasks = [
-      { id: 'a', text: 'Plant basil', day: '', due: '', reminder: false },
+      { id: 'a', text: 'Plant basil', day: '', due: '', reminder: false, done: false },
     ]
 
     saveTasks(tasks)

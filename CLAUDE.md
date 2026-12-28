@@ -1,7 +1,7 @@
 # TaskTracker
 
-A small React task list: add a task, double-click it to toggle its reminder,
-delete it, and read an About page. A personal portfolio project, being finished
+A small React task list: add a task, edit it, mark it done, toggle its
+reminder, delete it (with undo), and read an About page. A personal portfolio project, being finished
 under issue #1 one small subitem at a time.
 
 ## Stack
@@ -9,7 +9,8 @@ under issue #1 one small subitem at a time.
 - React 19, React Router 7 (`react-router-dom`), `react-icons`
 - Vite for dev and build, Vitest with jsdom and Testing Library for tests
 - Tasks live in the browser's localStorage under one versioned key
-  (`tasktracker.tasks.v1`); `src/storage.js` is the only code that touches it.
+  (`tasktracker.tasks.v2`); `src/storage.js` is the only code that touches it
+  and moves tasks over from the keys of earlier versions.
   There is no backend
 
 ## Commands
@@ -34,5 +35,6 @@ under issue #1 one small subitem at a time.
 - CI (`.github/workflows/ci.yml`) must be green before a PR is merged.
 - Never rebase a pushed branch; bring it up to date with `git merge origin/main`.
 - Read and write tasks through `src/storage.js`, never `localStorage` directly.
-  Change the version in its key when the stored shape changes.
+  Change the version in its key when the stored shape changes, and add the old
+  key to `OLD_STORAGE_KEYS` so stored tasks are migrated, with a test.
 - Default parameters for props, no `prop-types` or `defaultProps`.

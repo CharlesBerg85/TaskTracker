@@ -11,7 +11,12 @@ const About = () => {
       <ul>
         <li>Use Add to write a task and pick a due date.</li>
         <li>Use the bell on a task to turn its reminder on or off.</li>
-        <li>Use the cross on a task to delete it.</li>
+        <li>Tick a task when it is done. Done tasks move to the Done view.</li>
+        <li>Use the pencil on a task to change it.</li>
+        <li>
+          Use the cross on a task to delete it. Undo brings it back for a few
+          seconds.
+        </li>
       </ul>
       <p>
         Your tasks are kept in this browser only. Nothing is sent anywhere.
