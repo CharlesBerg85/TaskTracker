@@ -14,9 +14,10 @@ const ToastMessage = ({ toast, onUndo, onExpire }) => {
   // A message that can be undone takes the keyboard focus: the deleted row
   // took the focus with it, and from here one Tab reaches Undo. The focus goes
   // to the message, not to the button, so a second Enter does not undo by
-  // accident.
+  // accident. The message is fixed to the bottom of the window, so the page
+  // must not scroll to it.
   useEffect(() => {
-    if (toast.canUndo) message.current?.focus()
+    if (toast.canUndo) message.current?.focus({ preventScroll: true })
   }, [toast.canUndo])
 
   // The parent passes a new onExpire on every render; that must not restart

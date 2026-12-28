@@ -46,6 +46,11 @@ const App = () => {
 
   useEffect(() => {
     if (!focusTask) return
+    // Without an id, the selector is looked up on the whole page.
+    if (focusTask.id === undefined) {
+      document.querySelector(focusTask.selector)?.focus()
+      return
+    }
     for (const row of document.querySelectorAll('[data-task-id]')) {
       if (row.dataset.taskId === String(focusTask.id)) {
         row.querySelector(focusTask.selector)?.focus()
@@ -153,8 +158,20 @@ const App = () => {
     changeTask(id, (task) => ({ reminder: !task.reminder }))
   }
 
+  // A task that changes between done and not done leaves the view it is in,
+  // and would take the keyboard focus with it. The focus goes to the row after
+  // it, or the one before, or to the view button when it was the only row.
   const toggleDone = (id) => {
+    const rows = [...document.querySelectorAll('[data-task-id]')]
+    const index = rows.findIndex((row) => row.dataset.taskId === String(id))
+    const neighbour = rows[index + 1] ?? rows[index - 1]
+
     changeTask(id, (task) => ({ done: !task.done }))
+    setFocusTask(
+      index !== -1 && neighbour
+        ? { id: neighbour.dataset.taskId, selector: 'input, button' }
+        : { selector: ".views [aria-pressed='true']" }
+    )
   }
 
   // Save an edited task. Once a task has a real due date, the free text it

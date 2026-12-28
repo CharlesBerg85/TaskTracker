@@ -652,6 +652,59 @@ describe('done', () => {
     expect(shownTasks()).toEqual(['Plant basil', 'Thin the carrots', 'Sow the peas'])
   })
 
+  describe('the focus after a task leaves the view', () => {
+    const three = () => [
+      { id: 'a', ...plain('Plant basil') },
+      { id: 7, ...plain('Thin the carrots') },
+      { id: 'c', ...plain('Stake the tomatoes') },
+    ]
+
+    test('goes to the next task', () => {
+      storeTasks(three())
+      render(<App />)
+
+      fireEvent.click(doneBox('Plant basil'))
+
+      expect(doneBox('Thin the carrots')).toHaveFocus()
+    })
+
+    test('goes to the task before when it was the last one', () => {
+      storeTasks(three())
+      render(<App />)
+
+      fireEvent.click(doneBox('Stake the tomatoes'))
+
+      expect(doneBox('Thin the carrots')).toHaveFocus()
+    })
+
+    test('follows the order on the page, not the stored order', () => {
+      storeTasks([
+        { id: 'a', ...plain('Later'), due: '2027-01-04' },
+        { id: 'b', ...plain('No date') },
+        { id: 'c', ...plain('Sooner'), due: '2026-12-29' },
+      ])
+      render(<App />)
+
+      fireEvent.click(doneBox('Sooner'))
+
+      expect(doneBox('Later')).toHaveFocus()
+    })
+
+    test('goes to the view button when it was the only one', () => {
+      storeTasks([{ id: 'a', ...plain('Plant basil') }])
+      render(<App />)
+
+      fireEvent.click(doneBox('Plant basil'))
+
+      expect(viewButton('Active')).toHaveFocus()
+
+      showView('Done')
+      fireEvent.click(doneBox('Plant basil'))
+
+      expect(viewButton('Done')).toHaveFocus()
+    })
+  })
+
   test('unticking a done task moves it back to Active', () => {
     storeTasks(stored())
     const view = render(<App />)
@@ -1203,6 +1256,21 @@ describe('undo after delete', () => {
     expect(undoButton()).not.toHaveAttribute('tabindex')
     // Undo is the first thing after the focused message.
     expect(message.querySelector('button')).toBe(undoButton())
+  })
+
+  test('the message does not scroll the page: it is fixed to the window', () => {
+    storeTasks(stored())
+    render(<App />)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+
+    fireEvent.click(deleteButton('Thin the carrots'))
+
+    expect(focus).toHaveBeenCalledTimes(1)
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    expect(focus.mock.contexts[0]).toBe(toastRegion().querySelector('.toast'))
+    expect(readFileSync('src/index.css', 'utf8')).toMatch(
+      /\.toast \{[^}]*position: fixed/
+    )
   })
 
   test('Undo puts the task back in its place, as it was', () => {
