@@ -61,6 +61,46 @@ export const buildDue = (date, time = '') => {
   return isDue(due) ? due : ''
 }
 
+// The opposite of buildDue: the values for a date input and a time input.
+export const splitDue = (due) =>
+  isDue(due) ? { date: due.slice(0, 10), time: due.slice(11) } : { date: '', time: '' }
+
+// The groups of the task list, in the order they are shown.
+export const DUE_GROUPS = [
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'today', label: 'Today' },
+  { key: 'upcoming', label: 'Upcoming' },
+  { key: 'none', label: 'No date' },
+]
+
+// Which group a due string belongs to. It goes by the day, not the time: a
+// task due at 8:00 this morning stays under Today until midnight. `today` is
+// the current day as 'YYYY-MM-DD'.
+export const dueGroup = (due, today = toDateKey(new Date())) => {
+  if (!isDue(due)) return 'none'
+  const day = due.slice(0, 10)
+  if (day < today) return 'overdue'
+  return day === today ? 'today' : 'upcoming'
+}
+
+// Sorts tasks into the groups above, soonest first inside each group. Tasks
+// with the same due date, and those without one, keep the order they came in.
+// Tasks with only the old free-text `day` have no due date. Empty groups are
+// left out.
+export const groupByDue = (tasks, today = toDateKey(new Date())) => {
+  const byGroup = new Map(DUE_GROUPS.map((group) => [group.key, []]))
+  for (const task of tasks) byGroup.get(dueGroup(task.due, today)).push(task)
+
+  return DUE_GROUPS.map((group) => {
+    const members = byGroup.get(group.key)
+    if (group.key !== 'none') {
+      // Array.prototype.sort is stable, so ties keep their order.
+      members.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))
+    }
+    return { ...group, tasks: members }
+  }).filter((group) => group.tasks.length > 0)
+}
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',

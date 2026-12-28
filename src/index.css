@@ -58,6 +58,37 @@ input:focus-visible {
   width: 100%;
 }
 
+.btn-quiet {
+  background: #fff;
+  color: #333;
+  border: 1px solid #999;
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 5px 5px 15px;
+}
+
+.group-title {
+  margin: 15px 5px 5px;
+  font-size: 15px;
+  font-weight: 400;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.save-notice {
+  margin: 5px 5px 15px;
+  padding: 8px 12px;
+  border-left: 5px solid #b00020;
+  background: #fdecee;
+  color: #7a0016;
+  font-size: 14px;
+}
+
 .task {
   background: #f4f4f4;
   margin: 5px;
@@ -69,6 +100,10 @@ input:focus-visible {
   border-left: 5px solid green;
 }
 
+.task.editing {
+  cursor: auto;
+}
+
 .task-head {
   display: flex;
   align-items: center;
@@ -76,8 +111,21 @@ input:focus-visible {
   gap: 10px;
 }
 
+.task-done {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
 .task h3 {
+  flex: 1;
   overflow-wrap: anywhere;
+}
+
+.task.done h3 {
+  color: #666;
+  text-decoration: line-through;
 }
 
 .task-actions {
@@ -106,6 +154,44 @@ input:focus-visible {
 
 .empty {
   margin: 5px;
+}
+
+/* Fixed to the bottom of the window, so it shows wherever a long list is
+   scrolled to. */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 10;
+  width: min(430px, calc(100% - 40px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 15px;
+  background: #333;
+  color: #fff;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.toast:focus-visible {
+  outline: 3px solid steelblue;
+  outline-offset: 2px;
+}
+
+.toast-undo {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  background: #fff;
+  color: #333;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 400;
 }
 
 .add-form {
@@ -169,6 +255,12 @@ input:focus-visible {
 .chip[aria-pressed='true'] {
   background: steelblue;
   color: #fff;
+}
+
+.chip-clear {
+  margin-left: auto;
+  color: #b00020;
+  border-color: #b00020;
 }
 
 .form-control-check {

@@ -3,8 +3,11 @@ import {
   QUICK_PICKS,
   addDays,
   buildDue,
+  dueGroup,
   formatDue,
+  groupByDue,
   isDue,
+  splitDue,
   toDateKey,
 } from './dueDate'
 
@@ -136,4 +139,128 @@ describe('formatDue', () => {
       expect(formatDue(due, TODAY)).toBe(expected)
     }
   )
+})
+
+describe('splitDue', () => {
+  test.each([
+    ['2026-12-28', { date: '2026-12-28', time: '' }],
+    ['2026-12-28T15:00', { date: '2026-12-28', time: '15:00' }],
+    ['', { date: '', time: '' }],
+    ['Monday', { date: '', time: '' }],
+    [undefined, { date: '', time: '' }],
+  ])('splits %s', (due, parts) => {
+    expect(splitDue(due)).toEqual(parts)
+  })
+
+  test('is the opposite of buildDue', () => {
+    const { date, time } = splitDue('2027-01-04T09:05')
+
+    expect(buildDue(date, time)).toBe('2027-01-04T09:05')
+  })
+})
+
+describe('dueGroup', () => {
+  test.each([
+    ['2026-12-27', 'overdue'],
+    ['2026-12-27T23:59', 'overdue'],
+    ['2025-12-29', 'overdue'],
+    ['2026-12-28', 'today'],
+    ['2026-12-28T00:00', 'today'],
+    ['2026-12-28T23:59', 'today'],
+    ['2026-12-29', 'upcoming'],
+    ['2027-01-01T08:00', 'upcoming'],
+    ['', 'none'],
+    ['Monday 9:00am', 'none'],
+    [undefined, 'none'],
+  ])('%s is %s', (due, group) => {
+    expect(dueGroup(due, TODAY)).toBe(group)
+  })
+
+  test('uses the current day when none is given', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 28, 10, 0))
+
+    expect(dueGroup('2026-12-28T08:00')).toBe('today')
+    expect(dueGroup('2026-12-27')).toBe('overdue')
+  })
+})
+
+describe('groupByDue', () => {
+  const task = (id, due, extra = {}) => ({ id, text: id, due, ...extra })
+  const ids = (groups) =>
+    groups.map((group) => [group.label, group.tasks.map((item) => item.id)])
+
+  test('groups in the order Overdue, Today, Upcoming, No date', () => {
+    const groups = groupByDue(
+      [
+        task('none', ''),
+        task('later', '2027-01-04'),
+        task('today', '2026-12-28'),
+        task('late', '2026-12-20'),
+      ],
+      TODAY
+    )
+
+    expect(ids(groups)).toEqual([
+      ['Overdue', ['late']],
+      ['Today', ['today']],
+      ['Upcoming', ['later']],
+      ['No date', ['none']],
+    ])
+  })
+
+  test('sorts soonest first inside a group, a day before its times', () => {
+    const groups = groupByDue(
+      [
+        task('jan5', '2027-01-05'),
+        task('3pm', '2026-12-28T15:00'),
+        task('dec30', '2026-12-30T09:00'),
+        task('8am', '2026-12-28T08:00'),
+        task('allday', '2026-12-28'),
+        task('older', '2026-11-01'),
+        task('old', '2026-12-27T10:00'),
+      ],
+      TODAY
+    )
+
+    expect(ids(groups)).toEqual([
+      ['Overdue', ['older', 'old']],
+      ['Today', ['allday', '8am', '3pm']],
+      ['Upcoming', ['dec30', 'jan5']],
+    ])
+  })
+
+  test('tasks with the same due date, and with none, keep their order', () => {
+    const groups = groupByDue(
+      [
+        task('b', '2026-12-30'),
+        task('y', ''),
+        task('a', '2026-12-30'),
+        task('x', ''),
+      ],
+      TODAY
+    )
+
+    expect(ids(groups)).toEqual([
+      ['Upcoming', ['b', 'a']],
+      ['No date', ['y', 'x']],
+    ])
+  })
+
+  test('a task with only the old free-text day goes under No date', () => {
+    const groups = groupByDue(
+      [task('old', '', { day: 'Monday 9:00am' }), task('missing', undefined)],
+      TODAY
+    )
+
+    expect(ids(groups)).toEqual([['No date', ['old', 'missing']]])
+  })
+
+  test('leaves empty groups out and does not change the list it is given', () => {
+    const tasks = [task('b', '2026-12-30'), task('a', '2026-12-29')]
+
+    expect(ids(groupByDue(tasks, TODAY))).toEqual([['Upcoming', ['a', 'b']]])
+    expect(tasks.map((item) => item.id)).toEqual(['b', 'a'])
+    expect(groupByDue([], TODAY)).toEqual([])
+  })
 })

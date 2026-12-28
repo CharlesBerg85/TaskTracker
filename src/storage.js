@@ -2,7 +2,12 @@ import { addDays, isDue, toDateKey } from './dueDate'
 
 // Tasks live in the browser's localStorage under one versioned key.
 // Bump the version in the key when the stored shape changes.
-export const STORAGE_KEY = 'tasktracker.tasks.v1'
+// v2 added `done`.
+export const STORAGE_KEY = 'tasktracker.tasks.v2'
+
+// Keys of earlier versions, newest first. Tasks found under one of them are
+// moved to STORAGE_KEY the first time they are loaded.
+export const OLD_STORAGE_KEYS = ['tasktracker.tasks.v1']
 
 // Shown on the first visit only. Once anything is stored under the key,
 // even an empty list, the samples never come back. Their due dates are set
@@ -10,9 +15,9 @@ export const STORAGE_KEY = 'tasktracker.tasks.v1'
 export const createSampleTasks = (now = new Date()) => {
   const today = toDateKey(now)
   return [
-    { id: 'sample-1', text: 'Water the lettuce', day: '', due: `${today}T08:00`, reminder: true },
-    { id: 'sample-2', text: 'Book a dentist appointment', day: '', due: addDays(today, 1), reminder: false },
-    { id: 'sample-3', text: 'Use the bell to turn a reminder on or off', day: '', due: '', reminder: false },
+    { id: 'sample-1', text: 'Water the lettuce', day: '', due: `${today}T08:00`, reminder: true, done: false },
+    { id: 'sample-2', text: 'Book a dentist appointment', day: '', due: addDays(today, 1), reminder: false, done: false },
+    { id: 'sample-3', text: 'Use the bell to turn a reminder on or off', day: '', due: '', reminder: false, done: false },
   ]
 }
 
@@ -32,6 +37,7 @@ const isId = (id) =>
 // Keep only entries that look like tasks, and fill in the optional fields.
 // `due` is the due date (see dueDate.js). `day` is the free text that tasks
 // saved before due dates had instead; it is kept so they still show it.
+// Tasks saved before `done` existed load as not done.
 const cleanTasks = (value) => {
   if (!Array.isArray(value)) return []
 
@@ -48,12 +54,43 @@ const cleanTasks = (value) => {
       day: typeof item.day === 'string' ? item.day : '',
       due: isDue(item.due) ? item.due : '',
       reminder: item.reminder === true,
+      done: item.done === true,
     })
   }
   return tasks
 }
 
+// Moves the tasks of an earlier version to STORAGE_KEY. Returns them, or null
+// when no earlier version holds a readable list. The old key is removed only
+// once the tasks are safely written under the new one, so a failed write
+// (storage full) or an unreadable old value never loses anything.
+const migrateOldTasks = (storage) => {
+  for (const key of OLD_STORAGE_KEYS) {
+    let tasks
+    try {
+      const raw = storage.getItem(key)
+      if (raw === null) continue
+      const parsed = JSON.parse(raw)
+      if (!Array.isArray(parsed)) continue
+      tasks = cleanTasks(parsed)
+    } catch {
+      continue
+    }
+
+    if (saveTasks(tasks)) {
+      try {
+        storage.removeItem(key)
+      } catch {
+        // The copy under the new key is what counts.
+      }
+    }
+    return tasks
+  }
+  return null
+}
+
 // Returns the stored tasks. Never throws:
+// - tasks from an earlier version: moves them to the current key, returns them
 // - nothing stored yet: stores and returns the sample tasks
 // - storage unavailable: returns the sample tasks, kept in memory only
 // - unparsable JSON or a wrong shape: returns what can be salvaged, or []
@@ -69,6 +106,9 @@ export const loadTasks = () => {
   }
 
   if (raw === null) {
+    const migrated = migrateOldTasks(storage)
+    if (migrated) return migrated
+
     const tasks = createSampleTasks()
     saveTasks(tasks)
     return tasks
