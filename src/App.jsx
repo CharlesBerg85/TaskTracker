@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom'
+import {
+  BrowserRouter as Router,
+  Navigate,
+  Route,
+  Routes,
+} from 'react-router-dom'
 import Header from './components/Header'
 import Footer from './components/Footer'
 import Tasks from './components/Tasks'
@@ -64,12 +69,13 @@ const App = () => {
                     onToggle={toggleReminder}
                   />
                 ) : (
-                  'No Tasks To Show'
+                  <p className='empty'>No tasks yet. Use Add to make one.</p>
                 )}
               </>
             }
           />
           <Route path='/about' element={<About />} />
+          <Route path='*' element={<Navigate to='/' replace />} />
         </Routes>
         <Footer />
       </div>

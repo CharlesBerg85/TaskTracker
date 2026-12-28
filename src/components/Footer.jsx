@@ -1,11 +1,12 @@
-
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 const Footer = () => {
+  const onAbout = useLocation().pathname === '/about'
+
   return (
     <footer>
-      <p>Copyright &copy; 2022</p>
-      <Link to='/about'>About</Link>
+      <p>Copyright &copy; {new Date().getFullYear()}</p>
+      {onAbout ? <Link to='/'>Back to tasks</Link> : <Link to='/about'>About</Link>}
     </footer>
   )
 }

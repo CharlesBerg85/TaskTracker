@@ -1,20 +1,37 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  SAMPLE_TASKS,
   STORAGE_KEY,
+  createSampleTasks,
   createTaskId,
   loadTasks,
   saveTasks,
   subscribeToTasks,
 } from './storage'
 
+// A fixed clock: Monday, December 28th 2026, 10:00 local time.
+let SAMPLE_TASKS
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 28, 10, 0))
+  SAMPLE_TASKS = createSampleTasks()
   localStorage.clear()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('sample tasks', () => {
+  test('are due from the day of the first visit', () => {
+    expect(SAMPLE_TASKS.map((task) => task.due)).toEqual([
+      '2026-12-28T08:00',
+      '2026-12-29',
+      '',
+    ])
+  })
 })
 
 describe('first visit', () => {
@@ -42,12 +59,52 @@ describe('later visits', () => {
 
   test('returns what was saved', () => {
     const tasks = [
-      { id: 'a', text: 'Plant basil', day: 'Monday', reminder: true },
-      { id: 7, text: 'Thin the carrots', day: '', reminder: false },
+      { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04T15:00', reminder: true },
+      { id: 7, text: 'Thin the carrots', day: '', due: '2027-01-05', reminder: false },
+      { id: 'c', text: 'Stake the tomatoes', day: '', due: '', reminder: false },
     ]
 
     expect(saveTasks(tasks)).toBe(true)
     expect(loadTasks()).toEqual(tasks)
+  })
+
+  test('tasks saved before due dates keep their free-text day', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        { id: 'a', text: 'Plant basil', day: 'Monday 9:00am', reminder: true },
+        { id: 7, text: 'Thin the carrots', day: '', reminder: false },
+      ])
+    )
+
+    expect(loadTasks()).toEqual([
+      { id: 'a', text: 'Plant basil', day: 'Monday 9:00am', due: '', reminder: true },
+      { id: 7, text: 'Thin the carrots', day: '', due: '', reminder: false },
+    ])
+  })
+
+  test('a new task saved without a day loads with an empty one', () => {
+    saveTasks([{ id: 'a', text: 'Plant basil', due: '2027-01-04', reminder: false }])
+
+    expect(loadTasks()).toEqual([
+      { id: 'a', text: 'Plant basil', day: '', due: '2027-01-04', reminder: false },
+    ])
+  })
+
+  test.each([
+    ['free text', 'Monday'],
+    ['an impossible date', '2026-02-30'],
+    ['a number', 20270104],
+    ['null', null],
+  ])('a due date that is %s is dropped, the task is kept', (_name, due) => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([{ id: 'a', text: 'Plant basil', day: 'Soon', due, reminder: false }])
+    )
+
+    expect(loadTasks()).toEqual([
+      { id: 'a', text: 'Plant basil', day: 'Soon', due: '', reminder: false },
+    ])
   })
 })
 
@@ -85,8 +142,8 @@ describe('bad data', () => {
     )
 
     expect(loadTasks()).toEqual([
-      { id: 'ok', text: 'Keep me', day: 'Today', reminder: true },
-      { id: 2, text: 'Fill my blanks', day: '', reminder: false },
+      { id: 'ok', text: 'Keep me', day: 'Today', due: '', reminder: true },
+      { id: 2, text: 'Fill my blanks', day: '', due: '', reminder: false },
     ])
   })
 })
@@ -133,7 +190,9 @@ describe('subscribeToTasks', () => {
   test('passes on the fresh list when another tab changes the tasks', () => {
     const onChange = vi.fn()
     const unsubscribe = subscribeToTasks(onChange)
-    const tasks = [{ id: 'a', text: 'Plant basil', day: '', reminder: false }]
+    const tasks = [
+      { id: 'a', text: 'Plant basil', day: '', due: '', reminder: false },
+    ]
 
     saveTasks(tasks)
     otherTabWrote(STORAGE_KEY)
