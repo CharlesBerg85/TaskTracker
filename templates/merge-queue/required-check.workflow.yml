@@ -1,0 +1,93 @@
+# Template (#800 PR D): the shape EVERY workflow that feeds a required check
+# takes once the project runs mode=queue. Copy the `on:`, `concurrency:`, the
+# job-level `if:` and the per-step gates into the project's own workflow; the step
+# bodies below are placeholders.
+#
+# THE FULL SUITES RUN ONLY AT THE FRONT OF THE QUEUE (Charles, 2026-12-10).
+# Pushing a branch or opening a PR must not start the full CI. GitHub needs each
+# required check to report success ON THE PR before it can be enqueued, so the
+# required job keeps its NAME on both events:
+#   - pull_request: the same-named job runs only its fast steps (seconds) and
+#     passes, which makes the PR enqueueable;
+#   - merge_group:  the queue runs the same job on its gh-readonly-queue/* ref,
+#     with every step marked `# heavy` enabled. That is the run that decides the
+#     merge, at concurrency 1, on top of the latest main. Green merges; red ejects.
+# Every heavy step carries `if: github.event_name != 'pull_request'` (so it also
+# runs on workflow_dispatch, for a manual full run). The template test pins this.
+# TWO steps run on both events, and the test names them: the checkout, and the
+# frozen-record-history check (#958), which is one diff and must show on the PR.
+#
+# Why the other pieces:
+# - merge_group: a required workflow WITHOUT this trigger never reports on the
+#   queue's ref, so the queue waits until check_response_timeout_minutes and
+#   ejects the PR.
+# - ready_for_review + the draft guard: a draft PR reports nothing; marking it
+#   ready reports the fast pass.
+# - concurrency keyed on github.ref: a queue run (gh-readonly-queue/...) and the
+#   PR's own run have different refs, so neither cancels the other.
+# - path-scoped steps compute their range on merge_group from
+#   merge_group.base_sha...merge_group.head_sha, or they skip and report success
+#   on the queue run without having checked anything.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:   # the REQUIRED check's name: the same on pull_request and merge_group
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: fast pass on the PR (the full suites run at the front of the queue)
+        if: github.event_name == 'pull_request'
+        run: echo "Full CI runs when this PR reaches the front of the merge queue (merge_group). The frozen-record-history check below runs now."
+      # Runs on the PR too (#958): the frozen-history step below needs the tree and
+      # the merge base. A checkout is seconds; it starts no suite.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: changed files   # heavy
+        if: github.event_name != 'pull_request'
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = merge_group ]; then
+            range="${{ github.event.merge_group.base_sha }}...${{ github.event.merge_group.head_sha }}"
+          else
+            range="origin/${{ github.event.repository.default_branch }}...HEAD"
+          fi
+          git diff --name-only "$range" > changed.txt
+      # #862: no PR may change frozen record history (DECISIONS.md, HANDOFF.md, the
+      # observations log, reserved-numbers.md once they carry the frozen-history marker).
+      # A PR writes docs/orchestration/records/<kind>/<branch-slug>.md instead, so two
+      # queued PRs never touch the same file. Keep this step: it is what stops the old
+      # append pattern coming back.
+      #
+      # IT RUNS ON THE PR AS WELL AS IN THE QUEUE (#958). It is one diff, not a suite.
+      # When it ran only on merge_group, a docs-only PR that appended ten lines to the
+      # frozen DECISIONS.md showed every required check green (liquid-referrals 403):
+      # a doc PR owes no close-out prep, and prep was the only other caller. On
+      # pull_request the checkout is GitHub's test merge of the PR into its base, so
+      # the base branch and HEAD give the PR's own change. The base name comes in
+      # through env, never spliced into the script: a branch name is not shell text.
+      - name: frozen record history
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" = merge_group ]; then
+            bash .claude/hooks/records.sh frozen-check "${{ github.event.merge_group.base_sha }}" "${{ github.event.merge_group.head_sha }}"
+          elif [ "${{ github.event_name }}" = pull_request ]; then
+            bash .claude/hooks/records.sh frozen-check "origin/$PR_BASE_REF" HEAD
+          else
+            bash .claude/hooks/records.sh frozen-check "origin/${{ github.event.repository.default_branch }}" HEAD
+          fi
+      - name: tests   # heavy
+        if: github.event_name != 'pull_request'
+        run: echo "REPLACE with the project's full test command"

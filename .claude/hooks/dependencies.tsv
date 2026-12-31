@@ -1,0 +1,61 @@
+# dependencies.tsv — the binaries the enforcement tier and its suites need.
+#
+# WHY A MANIFEST, AND WHY IT IS CHECKED BY RUNNING. check-solo-dev-setup.sh
+# verified FILES and never the environment they run in, so a project scored
+# READY over a toolchain that could not execute. #181 is the precedent: every
+# guard opened `command -v jq >/dev/null 2>&1 || exit 0`, and exit 0 from a
+# PreToolUse hook is ALLOW — so on a machine where jq was unreachable in the
+# hooks' inherited PATH, force-push and every solo-dev merge precondition were
+# silently unenforced. The fix there was to stop asking a proxy question and RUN
+# the guard. This applies that to the toolchain.
+#
+# `command -v` IS THE PROXY THAT LIES. Measured on Windows 11 / Git Bash:
+#
+#     TOOL      command-v   RUNS?      note
+#     python3   FOUND       EXIT 49    "Python was not found; run without
+#                                       arguments to install from the Microsoft
+#                                       Store, or disable this shortcut..."
+#
+# `python3` there is an App-Execution-Alias stub: it resolves on PATH, so a
+# name-only check passes, and it exits 49 without running. That single row
+# red-fails all 20 verdict-extraction cases and breaks hook_json_field's second
+# rung, which is what makes a fork's verdict depend on which parser it happens
+# to have. A manifest checked with `command -v` would have printed READY over
+# exactly that.
+#
+# COLUMNS
+#   tool      the binary name, PATH-resolved only (never an absolute path —
+#             absolute fallbacks make the degraded path untestable, the reason
+#             lib-hook-input.sh rejects them)
+#   tier      required  = the enforcement tier or scripts/test.sh cannot work
+#             optional  = a specific lane needs it; absence degrades that lane,
+#                         not the tier
+#   probe     argv run to prove it EXECUTES. Must exit 0 on a working install.
+#             Chosen to be side-effect free and offline. It is run with stdin
+#             /dev/null, so a filter's probe is a no-op on empty input.
+#             `--version` is NOT portable: BSD sed and tr (macOS) reject it and
+#             exit 1, so that probe scored every Mac NOT READY over a working
+#             toolchain (LCX 1.9q, #414). `sed -n p` and `tr -d a` exit 0 on
+#             GNU and BSD alike, and still prove the binary RUNS. awk likewise
+#             (#671, LAW 1.0): an awk without long options (BSD, mawk 1.3.3)
+#             rejects `--version`; `BEGIN{}` runs on every awk and reads no input.
+#   needed-by what breaks without it, named concretely enough to act on
+#
+# A tool whose probe is `-` is deliberately unprobed and must not be added:
+# every row here is executed.
+#
+# tool	tier	probe	needed-by
+git	required	--version	every hook, every executor, the router — 313 call sites
+jq	required	--version	lib-hook-input.sh rung 1; without it the guards fall to the python rung (python3|python|py) and then to the degraded screen
+grep	required	--version	the guards' vocabulary matching, byte-oriented under LC_ALL=C
+sed	required	-n p	route-from-diff.sh, build-rules-digest.sh, the fixture harnesses
+awk	required	BEGIN{}	the worktree sweep and the fixture harnesses
+tr	required	-d a	the CR/NUL byte checks that grep cannot do correctly
+mktemp	required	-u	every fixture suite builds throwaway trees
+python3|python|py	required	--version	lib-hook-input.sh rung 2 and .claude/ci/extract-verdict.py; the verdict-extraction suite is 20 cases and ALL of them need it. ANY of the three spellings satisfies this row — Windows has no working `python3` (the alias stub) and does have `python`, so naming one spelling failed a box whose enforcement layer was fine
+bun	required	--version	links, revtables, obsids, claims, manualstats, testdisc
+node	required	--version	the executors' pure-slice behavioural tests
+gh	optional	--version	admin-merge-gate's CI re-check and every pr: review target; absent from the hook's environment = the merge gate REFUSES (LCX 1.8b; it failed open until then, #101, but a merge naming gh by path or a gh on the merge shell's profile PATH ran unchecked) and pr: review targets degrade; present but erroring or unauthenticated = the merge gate REFUSES (LCX 1.8a)
+codex	optional	--version	the cross-model lane and /codex-review; absent = that lane reports ran:false, which is honest
+shasum	optional	--version	executor-fingerprint.sh rung 1 (falls back to sha256sum, then cksum)
+sha256sum	optional	--version	executor-fingerprint.sh rung 2

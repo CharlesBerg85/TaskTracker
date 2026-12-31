@@ -1,0 +1,37 @@
+# templates/merge-queue/gitattributes.records (#800 PR D; #770 phase 1, LRF field fix)
+#
+# SUPERSEDED BY PER-PR RECORDS (#862). DO NOT ADOPT THIS IN A NEW PROJECT.
+# GitHub's own merge never runs a .gitattributes merge driver: `merge=union` works
+# only in a LOCAL `git merge`. So the merge queue still ejected every PR that
+# appended to one of these files (liquid-referrals, 2026-12-15: one PR lost three
+# cycles). The fix that works on GitHub is that no two PRs touch the same file:
+# each PR writes docs/orchestration/records/<kind>/<branch-slug>.md, and the three
+# files below are FROZEN HISTORY (docs/orchestration/records/README.md). The
+# append-only check this file once promised as "#770 phase 2" is
+# `records.sh frozen-check`, and it refuses ANY change to them, an append included.
+# The same is true of every other file each PR appends to (a CHANGELOG, a docs
+# index): union does not help it on GitHub either.
+#
+# The lines are kept for a project that adopted them before #862: they still save
+# a hand-resolved conflict when a branch cut before the freeze merges its base
+# locally. What follows is the original text.
+#
+# Append these lines to the project's .gitattributes so parallel PRs stop
+# conflicting in the append-only record files: every lane appends at the same
+# place, and a hand-resolved conflict there costs a round and is where records
+# get damaged (OBS-238). With merge=union, git keeps both sides' appended rows.
+#
+# TWO RULES COME WITH IT (union merge is only safe under them):
+#   1. APPEND-ONLY. Never edit or delete an existing line in these files; add a
+#      new entry instead (a RESOLVED line, a superseding decision). A union merge
+#      of an edit keeps BOTH the old and the new line.
+#   2. POSITION IS NOT RECENCY. After a union merge, two branches' entries
+#      interleave, so read them in the order of their own date or ID, never by
+#      where they sit in the file.
+#
+# A .gitattributes change routes AUTH-CRITICAL (#765), so adopting this is one
+# strict-review PR. (The check that these files only ever grow was to be #770
+# phase 2; see the SUPERSEDED note at the top for what replaced it.)
+docs/orchestration/HANDOFF.md           merge=union
+docs/orchestration/DECISIONS.md         merge=union
+docs/orchestration/_observations-log.md merge=union

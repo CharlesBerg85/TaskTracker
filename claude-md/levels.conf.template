@@ -1,0 +1,34 @@
+# .claude/levels.conf — who is Admin, Senior, Dev or Beginner in this project (#748).
+# Template 1.0, vended by lettuce-codex. Copy to .claude/levels.conf, fill in real
+# GitHub logins (what `gh api user --jq .login` prints), and commit it to the
+# DEFAULT branch: it is read from there only, never from a working tree or a PR
+# branch, so a branch cannot promote itself. Check with: bash scripts/levels.sh
+#
+#   Admin     everything: every bypass, approves Beginner PRs, turns on modes.
+#             ADMIN-ONLY: migrations, branch rules, hook files and this file.
+#   Senior    merges itself; may open a PR without a codex review in its own
+#             session; clears secrets, OAuth scope, PII and prod-data steps in its
+#             own session. NOT: migrations, branch rules, hook files or this file,
+#             --admin, approving Beginner PRs, or modes unless granted below.
+# (Final split: Charles, 2026-12-10, #748 comments 7606124679 and 7606149626.)
+#   Dev       merges itself after a clean codex review and green CI.
+#   Beginner  full workflow; every PR waits for an Admin's GitHub Approve on its
+#             head commit. Anyone NOT listed is Beginner.
+# (Enforced from #748 PR 2; until then this file is report-only.)
+#
+# Modes (ludicrous, and later others) are Admin-only. To grant one to a non-Admin,
+# add a line mode.<name>=<login>[,<login>], e.g. mode.ludicrous=some-login.
+#
+# Rules (.claude/hooks/lib-levels.sh): version=1, a non-empty admin= and a
+# non-empty approvers= are required; each approver is listed under admin=. Logins
+# are comma-separated and case-insensitive. A login may appear under one level
+# only, once. An unknown key (keys are lowercase), a key given twice or a
+# malformed mode.<name> makes the file malformed, and a malformed or missing file
+# makes EVERYONE Beginner (fail closed). Changing this file is a hands-on HARNESS
+# change (.claude/hooks/hands-on.tsv): no conductor's inherited authority merges it.
+version=1
+admin=admin-login
+senior=
+dev=
+beginner=
+approvers=admin-login

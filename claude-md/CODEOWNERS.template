@@ -1,0 +1,39 @@
+# CODEOWNERS template — OPTIONAL, vend to <project>/.github/CODEOWNERS
+#
+# STATUS (2026-07-24): optional convenience, NOT a default gate. See
+# patterns/solo-dev-mode.md §"Why lettuce-codex ships CODEOWNERS.template but
+# carries no CODEOWNERS of its own". Use this ONLY for a paid-plan,
+# multi-person team/client repo that genuinely wants a hard code-owner gate.
+# lettuce-codex itself does NOT install it (solo-operated; adversarial review
+# is its second-eyes control; access level is its new-dev gate).
+#
+# WHY IT EXISTS: the feature-mode CLAUDE.md template and the AUTH/SECURITY
+# route name "code-owner approval via CODEOWNERS" as the G5 gate on
+# auth/security and schema work. That gate only physically exists if the
+# project HAS a CODEOWNERS file AND branch protection enables
+# "Require review from Code Owners" — which requires a PAID plan on a private
+# repo. Without both, this file is at most an auto-reviewer-request, never a
+# merge block. The 2026-07-10 enforcement-coverage audit found the codex named
+# the gate without vending the artifact; this template closes that for the
+# team repos that actually want it.
+#
+# Fill in the paths that match the project's layout; delete rules that
+# don't apply. {{LEAD_GH_USER}} is the lead dev's GitHub handle.
+
+# Auth, session, and access-control surfaces — AUTH/SECURITY route gate
+**/auth/**                  @{{LEAD_GH_USER}}
+**/middleware*              @{{LEAD_GH_USER}}
+**/*rls*                    @{{LEAD_GH_USER}}
+
+# Schema / migrations — SCHEMA route gate (no auto-merge)
+**/migrations/**            @{{LEAD_GH_USER}}
+
+# Money / custody surfaces (regulated projects: token contracts, custody,
+# KYC — keep these under the lead even for full-range devs)
+# <add project-specific paths here>
+
+# The workflow contract itself
+docs/conventions/dev-workflow.md   @{{LEAD_GH_USER}}
+CLAUDE.md                          @{{LEAD_GH_USER}}
+.claude/hooks/**                   @{{LEAD_GH_USER}}
+.github/**                         @{{LEAD_GH_USER}}

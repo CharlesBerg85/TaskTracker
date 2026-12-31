@@ -1,0 +1,102 @@
+# hands-on.tsv — the HUMAN-ONLY classes (#638 §1 (d) and (e); LCX 1.9y).
+#
+# A stop-and-ask trip-wire PR merges on its conductor's INHERITED authority when
+# the evidence passes (admin-merge-gate.sh 1.17 §1b: /autoplan record, an
+# executor CODEX-VERDICT PASS on the exact head, CI green and current, at most 3
+# review rounds, the conductor's drift record). A PR that touches ANY row here is
+# never eligible for that path: the gate refuses with "needs Charles: <class>",
+# and only the human's own '@declare <mode>' typed in the chip that merges takes
+# it. Evidence can show code is reviewed; it cannot undo these.
+#
+# The table is consulted for TRIP-WIRE PRs only (the evidence path). The gate
+# itself, the router, the route table and the hook registration are trip-wires
+# of their own (tw_scan's self-list), so a PR to them always lands here.
+#
+# Read by the gate from the PR's BASE commit (never the PR's working tree), with
+# a fork's own `.claude/hands-on.local.tsv` from the same commit appended. The
+# local table only ADDS rows (same format); it cannot remove one. Every row is
+#   <regex>  TAB  <class>
+# regex — extended, case-insensitive (grep -iE), matched against each changed
+#         path and both sides of a rename, LOWERCASED and with each word on the
+#         gate's benign list (HO_BENIGN: adobe, secretary/-ies/-ial/-iat, dobby)
+#         replaced by '_' first. Anchor with (^|/) for a path segment. KEYWORD
+#         rows are SUBSTRINGS, so clientsecret.ts, userdob.tsx and KYCFORM.tsx
+#         are hands-on: a keyword row never needs a word boundary, which would
+#         fail open on every name with no seam (codex r5 on #660). 1.0's bare
+#         `dob` matched AdobeCard.tsx and `secret` matched secretary-notes.md;
+#         those collisions are the benign list's job, and a collision missing from
+#         it costs a human yes, never a pass.
+# class — exactly one of the seven below.
+# A malformed row, an unknown class, a rule grep cannot compile, a canon table
+# missing any of the seven classes, or a table the base commit lacks or cannot
+# give up makes the gate treat EVERY file as hands-on (fail closed).
+#
+# The classes (#638 §1):
+#   MIGRATION          non-reversible migrations APPLIED BY THE MERGE ITSELF.
+#                      Canon ships Supabase's directory (its GitHub integration
+#                      applies supabase/migrations on merge). A fork whose deploy
+#                      applies another directory on merge ADDS it locally.
+#   SECRETS            .env files, secrets, credentials, key material.
+#   OAUTH-SCOPE        vendor OAuth scope / identity-provider configuration.
+#   PII-TO-BROWSER     a client surface (component, page, public asset) whose
+#                      path names a personal-data field or collection: PII,
+#                      KYC, SSN, passport, date of birth, tax id, personal
+#                      data/info. A fork names its own PII surfaces locally.
+#   PROD-DATA-FIX      production data-fix and backfill scripts.
+#   BRANCH-PROTECTION  branch protection, rulesets, CODEOWNERS.
+#   HARNESS            .claude/hooks, .claude/workflows, .claude/settings*, the
+#                      rules digest, the fork-local tables, and .github/workflows
+#                      and .github/actions (1.1, #654): a PR that rewrites the
+#                      workflow behind a required check keeps its name and fakes
+#                      the green CI the evidence path counts. SELF-REFERENTIAL:
+#                      this file is under .claude/hooks, and both local tables
+#                      are listed, so a PR can never weaken the table it is judged
+#                      by on the evidence path.
+
+# ── MIGRATION ──
+(^|/)supabase/migrations/	MIGRATION
+
+# ── SECRETS ──
+(^|/)\.env	SECRETS
+secret	SECRETS
+credential	SECRETS
+\.(pem|key|p8|pk8|p12|pfx|jks|ppk)(\.(bak|old|orig|backup|save|tmp|[0-9]+))?$	SECRETS
+(^|/)id_(rsa|dsa|ecdsa|ed25519)	SECRETS
+private[-_]?keys?	SECRETS
+(^|[/_.-])signing[-_]?keys?([/_.-]|$)	SECRETS
+key[-_]?stores?	SECRETS
+mnemonic	SECRETS
+seed[-_]?phrase	SECRETS
+
+# ── OAUTH-SCOPE ──
+oauth	OAUTH-SCOPE
+(^|[/_.-])scopes?\.(json|ya?ml|toml|ts|js)$	OAUTH-SCOPE
+cognito	OAUTH-SCOPE
+(^|[/_.-])user[-_]?pools?([/_.-]|$)	OAUTH-SCOPE
+identity[-_]?providers?	OAUTH-SCOPE
+(^|[/_.-])idps?([/_.-]|$)	OAUTH-SCOPE
+(^|[/_.-])(oidc|saml|auth0|okta|keycloak)([/_.-]|$)	OAUTH-SCOPE
+
+# ── PII-TO-BROWSER ──
+(pii|kyc|ssn|passport|personal[-_]?(data|info)|date[-_]?of[-_]?birth|dob|tax[-_]?id)[^/]*\.(tsx|jsx|vue|svelte|html?)$	PII-TO-BROWSER
+(^|/)(components|pages|app|public|views|screens)/(.*/)?[^/]*(pii|kyc|ssn|passport|personal[-_]?(data|info)|date[-_]?of[-_]?birth|dob|tax[-_]?id)	PII-TO-BROWSER
+
+# ── PROD-DATA-FIX ──
+(^|/)(data[-_]?fix(es)?|backfills?|prod[-_]?fix(es)?|one[-_]?off)/	PROD-DATA-FIX
+(^|/)scripts/(.*/)?[^/]*(prod(uction)?[-_]|[-_]prod(uction)?\.|data[-_]?fix|backfill)	PROD-DATA-FIX
+
+# ── BRANCH-PROTECTION ──
+(^|/)\.github/(rulesets?|branch[-_]?protection)	BRANCH-PROTECTION
+(^|/)\.github/settings\.ya?ml$	BRANCH-PROTECTION
+(^|/)(\.github/|docs/)?CODEOWNERS$	BRANCH-PROTECTION
+
+# ── HARNESS (self-referential) ──
+(^|/)\.claude/(hooks|workflows)/	HARNESS
+(^|/)\.claude/settings[^/]*$	HARNESS
+(^|/)RULES\.digest\.md$	HARNESS
+(^|/)\.claude/(hands-on|route-table)\.local\.tsv$	HARNESS
+# 1.2 (#748 PR 1): the levels file decides who may merge unreviewed, so a PR to it
+# is never merged on inherited authority. (tw_scan's self-list gains it in #748 PR 2,
+# with the gate that reads it.)
+(^|/)\.claude/levels\.conf$	HARNESS
+(^|/)\.github/(workflows|actions)/	HARNESS

@@ -1,0 +1,301 @@
+{
+  "_comment": "Vendable hooks fragment — merge the 'hooks' key into the project's .claude/settings.json. Scripts are copied to the project's .claude/hooks/ via the fork pattern (chmod +x). See patterns/hooks-guardrails.md.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/git-doctrine-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/admin-merge-gate.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pr-create-gate.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-merge-requirements.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/worktree-hygiene-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/declaration.sh guard"
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-gstack.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-pickup-declaration.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/declaration.sh guard"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/admin-merge-gate.sh --post"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-context.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/postcompact-contract.sh"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/capture-correction.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/declaration.sh record",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Write",
+      "Bash(git status)",
+      "Bash(git status --short)",
+      "Bash(git status -s)",
+      "Bash(git status -sb)",
+      "Bash(git status --short --branch)",
+      "Bash(git status --porcelain)",
+      "Bash(git status --porcelain=v1)",
+      "Bash(git status --porcelain=v2)",
+      "Bash(git log -1)",
+      "Bash(git log --oneline)",
+      "Bash(git log --oneline -1)",
+      "Bash(git log --oneline -3)",
+      "Bash(git log --oneline -5)",
+      "Bash(git log --oneline -10)",
+      "Bash(git log --oneline -20)",
+      "Bash(git log -1 --format=%H)",
+      "Bash(git log -1 --stat)",
+      "Bash(git log --oneline origin/main..HEAD)",
+      "Bash(git log --oneline origin/v2..HEAD)",
+      "Bash(git show)",
+      "Bash(git show --stat)",
+      "Bash(git show HEAD)",
+      "Bash(git show --stat HEAD)",
+      "Bash(git show --name-only HEAD)",
+      "Bash(git branch)",
+      "Bash(git branch -a)",
+      "Bash(git branch -r)",
+      "Bash(git branch -v)",
+      "Bash(git branch -vv)",
+      "Bash(git branch --show-current)",
+      "Bash(git add -A)",
+      "Bash(git add --all)",
+      "Bash(git add .)",
+      "Bash(git add -u)",
+      "Bash(git stash list)",
+      "Bash(gh pr view)",
+      "Bash(gh pr checks)",
+      "Bash(gh pr diff)",
+      "Bash(gh pr diff --name-only)",
+      "Bash(gh pr list)",
+      "Bash(git diff)",
+      "Bash(git diff --stat)",
+      "Bash(git diff --name-only)",
+      "Bash(git diff --name-status)",
+      "Bash(git diff --check)",
+      "Bash(git diff --cached)",
+      "Bash(git diff --cached --stat)",
+      "Bash(git diff --cached --name-only)",
+      "Bash(git fetch)",
+      "Bash(git fetch -q)",
+      "Bash(git fetch origin)",
+      "Bash(git fetch -q origin)",
+      "Bash(git fetch --prune)",
+      "Bash(git fetch -q --prune)",
+      "Bash(git fetch origin --prune)",
+      "Bash(git fetch -q origin --prune)",
+      "Bash(git fetch origin main)",
+      "Bash(git fetch -q origin main)",
+      "Bash(git fetch origin v2)",
+      "Bash(git fetch -q origin v2)",
+      "Bash(ls:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(npm test:*)",
+      "Bash(npm run build:*)",
+      "Bash(bash scripts/test.sh *)",
+      "Bash(bash scripts/pr-slot.sh ready *)",
+      "Bash(bash scripts/pr-slot.sh status *)",
+      "Bash(bash scripts/pr-slot.sh queue *)",
+      "Bash(bash scripts/pr-slot.sh release *)",
+      "Bash(bash scripts/pr-slot.sh leave *)",
+      "Bash(bash scripts/pr-slot.sh watch-cmd *)",
+      "Bash(bash scripts/gh-read.sh *)",
+      "Bash(bash scripts/git-safe.sh log *)",
+      "Bash(bash scripts/git-safe.sh show *)",
+      "Bash(bash scripts/git-safe.sh add *)",
+      "Bash(bash scripts/git-safe.sh commit *)",
+      "Bash(bash scripts/gh-view.sh pr-view *)",
+      "Bash(bash scripts/gh-view.sh pr-checks *)",
+      "Bash(bash scripts/gh-view.sh pr-diff *)",
+      "Bash(bash scripts/gh-view.sh pr-list *)",
+      "Bash(bash scripts/gh-view.sh issue-view *)",
+      "Bash(bash scripts/codex-lane.sh probe *)",
+      "Bash(bash scripts/codex-lane.sh nonce *)",
+      "Bash(bash scripts/codex-lane.sh toplevel *)",
+      "Bash(bash scripts/codex-lane.sh rundir *)",
+      "Bash(bash scripts/pre-archive-check.sh *)",
+      "Bash(bash scripts/remove-worktree.sh *)",
+      "Bash(bash .claude/hooks/declaration.sh check *)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(rm -rf:*)",
+      "Bash(git reset --hard:*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(//**/.env)",
+      "Read(//**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(**/.netrc)",
+      "Read(**/.npmrc)",
+      "Read(**/.pypirc)",
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.codex/auth.json)",
+      "Read(~/.git-credentials)",
+      "Read(**/.git-credentials)",
+      "Read(//proc/**)",
+      "Bash(* .env)",
+      "Bash(* .env *)",
+      "Bash(* .env.*)",
+      "Bash(*/.env)",
+      "Bash(*/.env *)",
+      "Bash(*/.env.*)",
+      "Bash(*=.env)",
+      "Bash(*=.env *)",
+      "Bash(*=.env.*)",
+      "Bash(cat .*)",
+      "Bash(cat * .*)",
+      "Bash(cat */.*)",
+      "Bash(cat *?*)",
+      "Bash(cat *[*)",
+      "Bash(cat *{*)",
+      "Bash(head .*)",
+      "Bash(head * .*)",
+      "Bash(head */.*)",
+      "Bash(head *?*)",
+      "Bash(head *[*)",
+      "Bash(head *{*)",
+      "Bash(tail .*)",
+      "Bash(tail * .*)",
+      "Bash(tail */.*)",
+      "Bash(tail *?*)",
+      "Bash(tail *[*)",
+      "Bash(tail *{*)",
+      "Bash(less .*)",
+      "Bash(less * .*)",
+      "Bash(less */.*)",
+      "Bash(less *?*)",
+      "Bash(less *[*)",
+      "Bash(less *{*)",
+      "Bash(more .*)",
+      "Bash(more * .*)",
+      "Bash(more */.*)",
+      "Bash(more *?*)",
+      "Bash(more *[*)",
+      "Bash(more *{*)",
+      "Bash(strings .*)",
+      "Bash(strings * .*)",
+      "Bash(strings */.*)",
+      "Bash(strings *?*)",
+      "Bash(strings *[*)",
+      "Bash(strings *{*)",
+      "Bash(xxd .*)",
+      "Bash(xxd * .*)",
+      "Bash(xxd */.*)",
+      "Bash(xxd *?*)",
+      "Bash(xxd *[*)",
+      "Bash(xxd *{*)",
+      "Bash(od .*)",
+      "Bash(od * .*)",
+      "Bash(od */.*)",
+      "Bash(od *?*)",
+      "Bash(od *[*)",
+      "Bash(od *{*)",
+      "Bash(base64 .*)",
+      "Bash(base64 * .*)",
+      "Bash(base64 */.*)",
+      "Bash(base64 *?*)",
+      "Bash(base64 *[*)",
+      "Bash(base64 *{*)",
+      "Bash(nl .*)",
+      "Bash(nl * .*)",
+      "Bash(nl */.*)",
+      "Bash(nl *?*)",
+      "Bash(nl *[*)",
+      "Bash(nl *{*)"
+    ]
+  }
+}
