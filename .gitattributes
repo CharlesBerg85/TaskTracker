@@ -10,3 +10,24 @@
 *.webp binary
 *.woff binary
 *.woff2 binary
+
+# Lettuce Codex harness: executors and gate-load-bearing data always check out LF
+# (canon patterns/hooks-guardrails.md, "Installing in a project", step 1). The first
+# rule above already does this for files git detects as text; these pins do not
+# depend on detection, and they stay if that rule ever changes.
+.gitattributes             text eol=lf
+.claude/hooks/**/*.sh      text eol=lf
+.claude/hooks/**/*.tsv     text eol=lf
+.claude/hooks/**/*.json    text eol=lf
+.claude/hooks/**/*.txt     text eol=lf
+.claude/workflows/**/*.js  text eol=lf
+.claude/skills/**/*.md     text eol=lf
+.claude/settings.json      text eol=lf
+.claude/*.tsv              text eol=lf
+scripts/**/*.sh            text eol=lf
+templates/**/*.sh          text eol=lf
+templates/**/*.yml         text eol=lf
+.github/workflows/**/*.yml text eol=lf
+claude-md/VENDED.tsv       text eol=lf
+claude-md/RETIRED.tsv      text eol=lf
+RULES.digest.md            text eol=lf
