@@ -21,3 +21,26 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Lettuce Codex harness: ephemeral enforcement markers (per-day / per-merge, never
+# committed). See canon patterns/hooks-guardrails.md, "Installing in a project", step 4.
+# .claude/launch-state is NOT in this list: it is a project fact and must be committed.
+.claude/declared-mode
+.claude/pending-closeout
+.claude/current-ticket
+.claude/pickup-observations.jsonl
+.claude/ci-waiver
+.claude/active-corrections
+.claude/settings.local.json
+
+# Credentials: never committed. The app has none today; the patterns are here anyway.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Merge-conflict backups and scratch copies of the hook suite
+*.orig
+*.rej
+.claude/hooks/tests/run.*.sh
