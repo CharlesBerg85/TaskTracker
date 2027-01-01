@@ -1,0 +1,75 @@
+# Review verdict — the merge queue's lock on reviewed code (#800 PR F; adopted
+# from the liquid-referrals pilot, [MQ-1] PR B #349, where it is live).
+# A project in mode=queue copies this to .github/workflows/review-verdict.yml and
+# review-verdict.sh to .github/scripts/review-verdict.sh, and a HUMAN adds
+# "Review verdict" (GitHub Actions, integration_id 15368) to the ruleset's required
+# checks (patterns/conductor-mesh.md §10).
+#
+# In the queue (merge_group) it passes only when the local merge gate posted an
+# ENQUEUE-GATE marker naming the PR's exact current head. An enqueue from GitHub's
+# web page never ran the gate, so it is ejected here. It runs the BASE commit's
+# copy of review-verdict.sh, so a PR cannot change the script that judges it. On
+# pull_request it passes with a notice: the decision belongs to the queue.
+#
+# RESIDUAL (conductor-mesh §10): this YAML itself runs from the queue commit, so a
+# PR that edits it could weaken it. Editing it is a harness change that merges only
+# on the owner's OK, and the merge gate refuses a PR that edits it. What closes it
+# fully is an org "Require workflows to pass" ruleset pinned to the default branch:
+# a REQUIRED human step for every project in mode=queue (§10 step 3c, #846), not an
+# optional extra.
+#
+# The script (1.4, #846) also checks the group itself: it holds exactly one PR
+# (the group head sits directly on the group base), and the group commit is that
+# PR's head applied to the base. Both need the fetch-depth: 0 checkout below.
+
+name: Review verdict
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
+
+concurrency:
+  group: review-verdict-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  verdict:
+    name: Review verdict   # the REQUIRED check's name, the same on both events
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pull request (decided in the merge queue)
+        if: github.event_name == 'pull_request'
+        run: echo "::notice::Review verdict is decided when this PR reaches the merge queue (ENQUEUE-GATE marker on the exact head)."
+
+      - name: Checkout the BASE commit (the trusted copy of the check)
+        if: github.event_name == 'merge_group'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.merge_group.base_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: base
+          # fetch-depth 0 fetches every branch: the queue's gh-readonly-queue/*
+          # branch (the group head) and a same-repository PR's head, which the
+          # newer-base comparison reads. As in the pilot's live workflow.
+
+      - name: Check the marker
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          if [ ! -f base/.github/scripts/review-verdict.sh ]; then
+            echo "::error::Review verdict: bootstrap: the check is not on the base commit yet, so nothing can vouch for this head. It never passes by default."
+            exit 1
+          fi
+          bash base/.github/scripts/review-verdict.sh "$GITHUB_EVENT_PATH" base

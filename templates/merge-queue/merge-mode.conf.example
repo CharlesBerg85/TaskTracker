@@ -1,0 +1,18 @@
+# .claude/merge-mode.conf — how this project serialises merges (#800). Commit ONE
+# line to the default branch; the gates read it from there, never from a PR branch.
+# No file at all means mode=off.
+#
+# mode=off
+#   No serialization: merge when the review passes. Canon's default, and every
+#   Lettuce-Labs / Moonlighting project (Charles, 2026-12-10).
+#
+# mode=queue repo=<owner>/<repo> version=2 [issue=<N>]
+#   GitHub's native merge queue (LiquidTeams, Enterprise). Apply the ruleset
+#   first (templates/merge-queue/main-merge-queue.ruleset.json, by a human) and add
+#   merge_group to every workflow that feeds a required check. Enqueue with
+#   `gh pr merge <N> --auto --match-head-commit <head sha>`. issue= optionally names the live-claim ledger.
+#
+# mode=slot repo=<owner>/<repo> issue=<N> version=2
+#   The PR slot (conductor-mesh §10, legacy). DEPRECATED: kept working only until
+#   the vend has moved every project to off or queue.
+mode=off

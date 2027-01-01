@@ -1,0 +1,17 @@
+# .claude/records-only.local.tsv — this project's extra RECORDS-ONLY paths (#800).
+#
+# A review verdict carries across a clean merge of the base when the only change
+# to the PR's own diff is the CONTEXT of lines in a records-only file
+# (.claude/hooks/lib-verdict-carry.sh, the clean-merge rule). Canon's default is
+# docs/orchestration/, docs/phases/ and docs/audits/. List extra paths here, one
+# per line: an entry ending in / is a directory prefix, anything else is one exact
+# file. Records only: files whose surroundings are other PRs' already-reviewed
+# rows (an index every PR appends to). Never code.
+#
+# Read from the DEFAULT branch only, so a PR cannot widen its own list, and it is
+# a routing-rule file: a base change to it between a review and the head means
+# that review carries nothing. Entries under .claude/, .github/ or .git/, absolute
+# paths, `..` and wildcards are ignored.
+#
+# Example (liquid-referrals: the docs index every work PR appends a row to):
+# docs/README.md

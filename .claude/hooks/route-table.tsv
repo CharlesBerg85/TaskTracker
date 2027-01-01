@@ -1,0 +1,945 @@
+# route-table.tsv — the canonical path→route mapping, expressed as PATTERNS
+# rather than descriptions. Single source of truth for derived route
+# classification (RA-01, issue #99). Read by BOTH .claude/hooks/route-from-diff.sh
+# AND the RA-02 rules-digest generator — never duplicate this content.
+#
+# The load-bearing principle (docs/orchestration/rule-reabsorption-design.md §6):
+# a label is self-reported and an agent can fake it; a changed-path set is
+# derived from the diff and cannot be authored. So route obligations key off
+# THIS table against the real file list, never off a typed label.
+#
+# Format: one row per pattern. TAB-separated. Blank lines and #-comments ignored.
+#   <regex>  <route>  <rigor>  <codex>
+#     regex  — extended regex (grep -iE, case-insensitive) matched against each
+#              changed file PATH. Anchor with (^|/) to mean "path segment".
+#     route  — one of the canonical 7 routes (feature-mode-workflow.md §"7-route"),
+#              or one of two NON-ROUTE tokens:
+#                MONEY        classifies as STANDARD FEATURE, exactly as before —
+#                             it is still not a 7th route. What it adds (#349) is
+#                             that the row is IDENTIFIABLE as money vocabulary.
+#                             Until #349 these rows were written `STANDARD FEATURE
+#                             full true`, which made them indistinguishable from
+#                             the enforcement-tier rows that carry the identical
+#                             three columns. Scoping has to tell them apart, so
+#                             the distinction moved out of a comment and into the
+#                             data.
+#                MONEY-SCOPE  NOT a classification. Declares WHERE the MONEY rows
+#                             are allowed to fire. See the MONEY SCOPE block below.
+#                             Its rigor/codex columns are ignored; write them
+#                             `none` / `false`.
+#     rigor  — none | light | standard | full   (review-adversarial.js Dial-1 preset)
+#              `none` (#324) means NO per-PR heavyweight reviewer is owed — the
+#              adversarial review runs iff rigor is `full`. It is a REAL level,
+#              ranked ABOVE the unknown/corrupt bucket, so a mistyped token can
+#              never compare equal to a deliberate exemption. `light` is still
+#              PARSED (forks may carry it) but no canonical row emits it.
+#     codex  — true | false              (is /codex challenge …--xhigh mandatory)
+#
+# UNION SEMANTICS (computed by the script, not encoded here): a diff touching
+# multiple routes returns the STRICTEST route + the MAX rigor + codex=true if ANY
+# matched row requires it. Rigor orders none < light < standard < full, so adding
+# a docs file to a diff can never LOWER what that diff already demanded. A file matching NO row is STANDARD FEATURE (the safe
+# default that fires all gates) — the script NEVER silently defaults to TYPO/DOC.
+# TYPO/DOC is reported only when EVERY changed file matches a docs pattern.
+#
+# PROJECT CUSTOMIZATION: the risky-route patterns below are canonical defaults
+# for a typical Next.js + Supabase layout. The MECHANISM (derive-from-diff,
+# union, strictest-wins) is fixed; the path patterns are data.
+# A fork ADDS its own rows in `.claude/route-table.local.tsv`, never in this
+# file (#541). Edits here are lost on the next re-vend, which is how the
+# `^supporting/.*/api/` row that caught LMZ #230 nearly went (the #192 lesson).
+# Canon never ships the local file, so a vend cannot overwrite it.
+# route-from-diff.sh reads it after this table. It can only ADD strictness: a
+# local row may not be TYPO/DOC, may not be MONEY-SCOPE, and needs rigor
+# standard or full. A malformed local file stops the router (exit 2), which the
+# merge gate treats as BLOCKED. It is never skipped. Narrowing a canon row is
+# still a vend deviation: edit this file and record it.
+#
+# rank reference (strictness, high wins the reported route — DISTINCT, no ties):
+#   TYPO/DOC 1 · STANDARD FEATURE 2 · UI FEATURE 3 · SCHEMA/MIGRATION 4 · AUTH/SECURITY 5
+
+# ── SCHEMA / MIGRATION ─ full rigor, manual G5 (codex not mandatory here) ──
+(^|/)migrations/	SCHEMA/MIGRATION	full	false
+# Alembic keeps its revisions in `alembic/versions/*.py`, which `(^|/)migrations/`
+# never matched (#541, Harry on LMZ): 39 LMZ revisions routed STANDARD. A plain
+# `alembic/env.py` or `alembic.ini` is config, not a migration, and stays out.
+(^|/)alembic/versions/	SCHEMA/MIGRATION	full	false
+\.sql$	SCHEMA/MIGRATION	full	false
+
+# ── AUTH / SECURITY ─ full rigor + mandatory /codex challenge security --xhigh ──
+# The api rule is SERVER-ANCHORED (issue #130). A bare (^|/)api/ over-matched the
+# frontend `src/api/` URL-constants convention (near-universal in React/Next apps),
+# escalating whole admin-UI parents to AUTH/SECURITY — full+codex, scoped re-review
+# off — a measured 4.3M-token review on a .tsx/.scss diff. (Earlier wording here
+# also said "self-merge revoked". THAT IS A RETIRED RULE and it is removed rather
+# than softened: solo-dev-mode.md 0.8, 2026-07-11, retired the tier split, and
+# condition 4 now grants self-merge on ALL routes incl. AUTH/SECURITY. The
+# revocation survives only under condition 4-OB, the onboarding-restricted
+# scaffold "most projects set to none", and NO hook enforces it —
+# admin-merge-gate.sh contains no route test at all. The stale line was read as
+# current by #250 and by a live decision two months later, which is why it is
+# being deleted from the file that propagated it rather than left as history.)
+# These
+# patterns match SERVER request-handler roots and NOT a client `src/api/`:
+#   (^|/)apps?/api/  → Next.js App Router (app/api, src/app/api), Python app/api/v1,
+#                      monorepo apps/api/  — catches backend/<svc>/app/api/v1/*.py
+#   (^|/)pages/api/  → Next.js Pages Router (pages/api, src/pages/api)
+#   ^api/            → a root-level serverless / api service
+# A fork whose server API lives under a different root (backend/, server/, services/,
+# or a NestJS-style src/api/) MUST add that root here — the same override the header
+# describes; e.g. liquid-manzana added `^backend/.*/api/` + `^supporting/.*/api/`.
+# Omitting it is SILENT UNDER-ENFORCEMENT (the dangerous direction), so tune it
+# deliberately. Note (^|/)auth/ below is unchanged and still matches client auth
+# code wherever it lives — auth logic is security-relevant on either side of the wire.
+(^|/)apps?/api/	AUTH/SECURITY	full	true
+(^|/)pages/api/	AUTH/SECURITY	full	true
+^api/	AUTH/SECURITY	full	true
+# MULTI-EXTENSION GATE FILES (route-table 1.10, LCX 2.0h, #659 item 5; LAMP #167
+# r4, verified High). The middleware row took ONE extension, so Remix / React
+# Router style `middleware.server.ts` matched nothing, and NO row matched an auth
+# FILE outside an `auth/` directory: `app/auth.server.ts` and `auth.client.ts`
+# derived STANDARD/standard with no codex. The middleware row now takes any chain
+# of extensions, and an `auth.<...>.<code ext>` file is AUTH/SECURITY wherever it
+# lives. The auth row keeps a code-extension list (as the proxy row does), so
+# `auth.json` / `auth.md` keep their own routes. Not matched: `authors.ts`,
+# `author.ts`, `oauth.server.ts` (no `/` or start before `auth`).
+# ONE SHARED SET, NOT A LIST PER ROW (codex r2 on 2.0h, verified High: `.mts` /
+# `.cts` auth files bypassed both gates because each row had hand-picked its
+# own extensions). Every basename gate row (auth, proxy, token) ends in
+#   INFIX  (\.[a-z0-9_-]+)*        any chain: .server .client .edge .server-only
+#   SET    \.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|go|rb|rs|java|kt|php|cs|swift)$
+# byte-identical; the middleware rows take INFIX with ANY final extension (a
+# superset), and a `_` / `+` prefix (Next 12 `pages/_middleware.ts`, SvelteKit
+# style `+middleware.ts`; independent security review of 2.0h r2). Every other AUTH row with an extension group (app/actions,
+# authorization, policy) carries all eight JS/TS extensions; only the policy row
+# omits .tsx/.jsx, by design (legal pages, below). route-from-diff.test.sh pins
+# both properties against this file, so a row that drifts fails the suite.
+(^|/)[_+]?middleware(\.[a-z0-9_-]+)*$	AUTH/SECURITY	full	true
+(^|/)middleware/	AUTH/SECURITY	full	true
+(^|/)auth(\.[a-z0-9_-]+)*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|go|rb|rs|java|kt|php|cs|swift)$	AUTH/SECURITY	full	true
+(^|/)auth/	AUTH/SECURITY	full	true
+# `rls` IS ANCHORED, AND `secret` IS DELIBERATELY NOT — the difference was
+# MEASURED, not reasoned (#150). A bare unanchored `rls` is the #130 over-match
+# defect in the row three lines up from where #130 was fixed: it matched any path
+# containing the substring, so `src/utils/urls.ts` and `styles/whirls.css` both
+# derived AUTH/SECURITY + full + codex — the most expensive review canon has,
+# plus the compounding #130 consequence (scoped re-review forbidden — rounds 2+
+# re-review the FULL range every round) on an ordinary frontend file. That
+# re-review rule is the real cost multiplier and it IS enforced; the "self-merge
+# revoked" half that used to be named here was retired in 2026-07-11 and is
+# corrected above.
+#
+# THE EVIDENCE, because "which substrings collide" is exactly the question an
+# author's own intuition answers badly (OBS-162). Both bare AUTH rows were run
+# over a corpus of 68,395 REAL file paths (three unrelated node_modules trees):
+#   bare `rls`     22 hits, ALL 22 false positives — urls.js, URLSearchParams.js,
+#                  bloburls.js, data-urls/, alternative-urls-types.d.ts, and
+#                  `index.BDwrLSGN.js`, a Vite CONTENT HASH (matching is
+#                  case-insensitive, so any base64-ish hash containing `rls` in
+#                  any case escalated). Zero true positives.
+#   bare `secret`  11 hits, mostly TRUE — secretsmanager.js, generate_secret.js,
+#                  secrets.mdx. `secret` is a whole word that IS the security
+#                  concept, and compounds (`apiSecret.ts`, `client-secret.ts`)
+#                  are how it is named; anchoring it would open the compound-name
+#                  dead zone the MONEY block below documents at length. LEFT BARE
+#                  ON PURPOSE — this note exists so it is not re-litigated.
+#
+# The anchor is a LEADING boundary only, NOT the leading+trailing pair #150
+# proposed. Measured against the same corpus, both forms drop all 22 false
+# positives — but the trailing boundary additionally loses `db/rlspolicy.sql`,
+# `src/db/rlsPolicies.ts` and `policies/rls-helpers.ts`... (the first of which
+# #150 itself names as the residual cost of its own suggestion). A boundary that
+# buys nothing measurable and costs real matches is the wrong trade under this
+# file's own doctrine, so it is not taken.
+#
+# The character class is `[/_.-]`, not the siblings' `(^|/)`: RLS files are named
+# `users_rls.sql` and `enable-rls.sql`, so a segment-only anchor would drop the
+# canonical case.
+#
+# ✅ #255 MEASURED THE MISSING HALF, AND IT REDIRECTS THIS ROW ENTIRELY.
+#
+# The corpus below was built because the 68,395-path one above could prove only the
+# FALSE-POSITIVE side: npm packages contain no RLS policy code, so there were zero
+# true positives in it to measure against. #255 assembled 5,314 tracked paths from
+# FIVE real Supabase projects (liquid-acre-wallet, liquid-manzana,
+# liquid-acre-marketplace, liquid-referrals, liquidlabs-wallet).
+#
+# METHOD, because it is the load-bearing part: RLS-defining files were found by
+# CONTENT — `ROW LEVEL SECURITY` / `CREATE POLICY` / `ENABLE ROW LEVEL` /
+# `DROP POLICY` — and NOT by grepping paths for `rls`. Selecting true positives with
+# the pattern under test can only ever find what that pattern already matches, which
+# is how the one-sided evidence happened the first time.
+#
+#   29 real RLS-defining files, every one a .sql migration
+#     matched by anchored (^|[/_.-])rls :  3
+#     matched by BARE rls (pre-#150)    :  3   <- IDENTICAL
+#     matched by neither                : 26
+#     camelCase RLS identifiers found   :  0   in 5,314 paths
+#
+# SO THE ANCHOR COSTS NOTHING MEASURABLE AND #150 WAS RIGHT. Bare `rls` catches the
+# same 3; the other 26 carry no `rls` token anywhere in the path.
+#
+# ⚠️ AND THE REAL RESIDUAL IS TEN TIMES LARGER THAN THE ONE #255 WAS FILED FOR.
+# 26 of 29 real RLS files are named for the TABLE they create —
+# `20260512194829_create_users.sql`, `20260701160000_create_reserves.sql` — with the
+# policy in the body. NO filename pattern reaches them, anchored or bare, because
+# RLS is a property of file CONTENT and this table classifies by PATH.
+#
+# They are NOT unreviewed: `\.sql$` and `(^|/)migrations/` give them
+# SCHEMA/MIGRATION at FULL rigor, so #324's rule runs the adversarial review on
+# every one. What they do not get is the mandatory cross-model pass — SCHEMA/MIGRATION
+# carries codex=false by design, and this `rls` row is what would have added it. So
+# the honest statement is: **the rls row supplies codex to 3 of 29 real RLS changes.**
+# Tightening or loosening the spelling does not move that number; only classifying on
+# something other than the path would.
+#
+# THE camelCase SHAPES ARE COVERED NOW, AND NOT BY WIDENING THIS ROW (#541,
+# /codex-review of #562). The four shapes (userRlsPolicy.ts, tenantRLS.ts,
+# withRls.ts, enableRls.ts) were unobserved in 5,314 real paths, and the advice
+# here was not to widen the row toward them: a wider spelling buys false positives
+# for shapes no corpus held. That advice stands for the ROW. What changed is the
+# ROUTER: it also matches every path with `-` at each lower->Upper hump
+# (HUMPFORM), so a capital is a boundary for every `[/_.-]`-bounded row. That rule
+# changed 0 derivations over 7,822 real paths and can only add review, and it
+# reaches all four. They are re-pinned as AUTH in route-from-diff.test.sh, with the
+# conductor's sign-off (Lettuce Codex 5.0, 2026-10-07).
+#
+# ⚠️ HISTORICAL RESIDUAL — the pre-#255 framing, kept because the reasoning below
+# about negative-character boundaries is still correct and must not be re-derived.
+# camelCase RLS
+# missed: `src/db/userRlsPolicy.ts`, `src/db/tenantRLS.ts`,
+# `src/db/withRls.ts`, `src/db/enableRls.ts` all derived STANDARD FEATURE with no
+# codex, and all four matched the bare row. `grep -qiE` is case-insensitive, so a
+# camel boundary is inexpressible IN A ROW. Since #541 the router supplies it
+# (HUMPFORM), and all four derive AUTH.
+#
+# The 22-false-positive measurement above says nothing about this direction: npm
+# packages contain no RLS policy code, so the corpus held ZERO true positives to
+# measure against. The four cases above came from an outside model, not from the
+# corpus and not from the author — which is the point. An earlier draft of this
+# paragraph documented the residual from ONE hand-authored example, drawn from
+# the same intuition as the pattern.
+#
+# Do NOT "fix" this with a negative-character boundary. `(^|[^ui])rls` keeps all
+# four and drops 6 of the 7 corpus false positives, and it is the identical dead
+# zone the MONEY block below documents for `earning`/`commission`: it excludes
+# any compound whose preceding word ends in that letter, so `menuRls` and
+# `apiRls` would miss. That cleverness has already been tried and reverted once
+# in this file. #255 carries the acceptance criteria, and the first item is a
+# corpus, not a regex.
+(^|[/_.-])rls	AUTH/SECURITY	full	true
+(^|/)\.env	AUTH/SECURITY	full	true
+secret	AUTH/SECURITY	full	true
+
+# ── AUTH BOUNDARIES THE FRAMEWORK NAMES, NOT THE AUTHOR (2026-09-26) ─────────
+#
+# THE DEFECT (reported by Liquid Acre Admin, lane AUTH-03, verified on db335e7):
+#   src/app/(auth)/login/actions.ts  -> STANDARD FEATURE / standard / codex:false
+#   src/app/(auth)/login/page.tsx    -> UI FEATURE / none / codex:false
+# That actions.ts is the Server Action that ISSUES THE SUPABASE SESSION. The
+# `(^|/)auth/` row above never fires on it: in a Next.js route GROUP the folder is
+# `(auth)/`, and the `(` sits where the anchor wants `/`. The admin PR only got
+# AUTH because an unrelated `components/auth/Turnstile.tsx` shared its diff.
+#
+# THE CORPUS, because which paths are auth is exactly the question an author's
+# intuition answers badly (OBS-162). 6,525 tracked paths from all eight
+# LiquidTeams repos (main, plus every branch of the two admin repos), 4,330 of
+# them not .md, plus 15,891 npm paths (mcp-servers, gstack, bun-global) for the
+# false-positive side. Before these rows 374 of the 4,330 derived AUTH; after,
+# 478. Every row below was run over both corpora; counts are real matches NOT
+# already AUTH before this change / npm matches.
+#
+# ① ROUTE GROUPS NAMED FOR AN AUTH FLOW — the whole group.       21 new / 0 npm
+#   Real: `(auth)` in three apps, `(login)` in liquid-manzana (login, logout,
+#   sign-up, restore, verify_email). Every file under both is an auth-flow file,
+#   including `(auth)/no-access/page.tsx`. The group names in the alternation are
+#   EXACT, so `(authors)` and `(auth-flow)` do not match; `(marketing)/author/`
+#   does not either. The `\(`…`\)` pair is the anchor.
+#   DELIBERATELY NOT LISTED: `(authenticated)`, `(protected)`, `(private)`,
+#   `(account)`, `(app)`, `(dashboard)`. Those groups hold everything BEHIND auth,
+#   i.e. the whole product — liquid-manzana's `(privat)` alone is 39 files of
+#   portfolio, payouts and settings. Escalating their contents is the #130
+#   whole-parent escalation. Their GATE is row ③, not their contents.
+#
+# ② AUTH-FLOW ROUTE SEGMENTS under a routing root.  8 beyond ① (24 new) / 0 npm
+#   Real: apps/admin/app/login/actions.ts (liquid-referrals — the same Server
+#   Action shape as the reported file, with no group), app/forgot-password/,
+#   app/reset-password/, app/signup/, frontend/apps/admin/app/login/. Rooted at
+#   `app/`, `pages/` or `routes/` so `lib/leads/signup-destination.ts` and
+#   `models/login_banner.py` (both real) stay out: the segment must be the WHOLE
+#   folder name or the whole basename. `[/.]` before it admits Remix flat routes
+#   (`app/routes/_auth.login.tsx`); the `.` after it admits Pages Router
+#   files (`pages/login.tsx`) in any extension. `routes/` also reaches SvelteKit
+#   and Express login handlers.
+#   THE TOKEN IS FOLLOWED BY `/` OR ANY `.`, not by a single terminal extension.
+#   /codex-review on PR #439 (round 2, HIGH) caught that the first form,
+#   `(/|\.[a-z]+$)`, missed Remix flat-route CHILDREN: `_auth.login._index.tsx`
+#   and `_auth.login.profile.tsx` are what a `login/` directory is elsewhere. The
+#   optional leading `_` and the `auth|authentication` tokens reach Remix pathless
+#   layouts (`app/routes/_auth.tsx`) and file-form `pages/auth.tsx`. Measured: 14
+#   more real matches, every one ALREADY AUTH via auth/ or api/; 0 npm. Accepted
+#   ROUND 3 SPLIT IT BY FRAMEWORK, because that `.` then applied to every app/
+#   descendant: `app/components/form.login.test.ts` and `app/editor/callback.ts`
+#   escalated (/codex-review #439 round 3). Dotted flat routes are a `routes/`
+#   convention; App Router routes are DIRECTORIES; Pages Router routes are FILES.
+#   So: `app/` takes a directory segment, `pages/` a directory or basename,
+#   `routes/` the dotted form. Measured: all 32 real matches of the first form
+#   are kept; 0 npm.
+#   DELIBERATELY NOT LISTED: bare `verify` — `app/dashboard/verify/*` is nine KYC
+#   pages in liquid-acre-wallet, identity verification, not authentication.
+#   `(verify|confirm)[-_]?email` is listed because email confirmation activates
+#   an account. Known accepted over-match: an `events/[id]/register/` page.
+#   NOT A ROW: "every actions.ts". Of 11 real actions files, 4 are not auth
+#   (settings, affiliates, links, a referral lead-capture join form). ② and ①
+#   reach the auth ones by their folder, which is where the signal is.
+#
+# ③ A ROUTE GROUP'S ROOT LAYOUT, WHATEVER THE GROUP IS CALLED.     8 new / 0 npm
+#   MEASURED BY CONTENT, not by name: of the eight real group-root layouts, FIVE
+#   hold auth logic — `(privat)` checkAuth + redirect, `(panel)` and `(admin)`
+#   requireAdmin(), `(dashboard)` a roles gate, `(login)` the 2FA hand-off. Their
+#   names are `(privat)`, `(panel)`, `(admin)`, `(dashboard)`: a name list of
+#   `(protected)`/`(authenticated)` would have caught ZERO of the four real gates.
+#   Neither of those names occurs in any of the eight repos.
+#   Cost: 33 of 519 commits across those four repos touched one of these files. The
+#   three non-gates (`(app)` says in its own header "a layout is chrome, not an
+#   authorization boundary") are the accepted over-match, and so is
+#   `(authors)/layout.tsx`, which is pinned as a case so nobody mistakes it for
+#   a group-name match.
+#   ANCHORED UNDER `app/`, because route groups exist only there. The first cut
+#   took any parenthesised directory, so `packages/ui/fixtures/(legacy)/layout.tsx`
+#   escalated (found by /codex-review on #439). All 8 real group layouts sit under
+#   an `app/` segment, so the anchor costs nothing measured.
+#
+# ④ NEXT 16 `proxy.*` — THE FILE THAT REPLACED middleware.ts.  4 files, 3 paths / 0 npm
+#   Next 16 renamed middleware → proxy. Four real apps already use it
+#   (liquid-acre-marketplace x2, liquid-acre-wallet, the admin repo's
+#   src/proxy.ts — which refreshes the Supabase session on every request and
+#   redirects signed-out visitors). The `middleware` row above never matched it.
+#   SAME BREADTH AS THE middleware ROW, NOT root-anchored. A `^(src/)?proxy`
+#   anchor was suggested and it MISSES 3 of the 4 real files, which all sit under
+#   `apps/<name>/` in a monorepo. The npm corpus holds ZERO `proxy.*` basenames
+#   against FIVE `middleware.*` false positives, so this row is measured cheaper
+#   than the one it sits beside.
+#
+# ⑤ THE APP-ROOT `app/actions.*`.                                  1 new / 0 npm
+#   The admin repo's src/app/actions.ts is `signOut()`: it records the audit row
+#   and destroys the session. Root actions are shared by the app shell, which is
+#   where the sign-out button lives. Only the ROOT file; `app/actions/` as a
+#   directory would be every action in the app.
+#
+# ⑥ SECURITY / AUTHN VOCABULARY — directory and whole-token names.
+#   `(^|/)security/`   42 new / 0 npm. lib/security/ is csp,
+#                      device-key, kill-switch, step-up tokens, ip-hash, rateLimit.
+#                      docs/security/*.md stay TYPO/DOC via docs precedence.
+#   `mfa|totp|jwt`     18 new of 25 real, every one MFA/TOTP/JWT code
+#                      (mfa-section.tsx, MFASettings.tsx, totp_verification.py,
+#                      jwt_tools.py). npm: 0 for mfa/totp; 37 for jwt, all inside
+#                      JWT libraries (hono/utils/jwt), i.e. true hits. Anchored
+#                      with the rls row's `[/_.-]` class so a lowercase or hash
+#                      interior (`adjwtrack`, `formfactor`) does not fire;
+#                      `MFASettings` still matches at `/`. A camelCase SEAM does
+#                      fire since #541: the router's HUMPFORM reads `parseJwtLike`
+#                      as `parse-Jwt-Like`, and a file that parses JWTs is AUTH.
+#                      Concatenated acronyms (`AWSJWTVerifier`, `AWSJWT2Verifier`)
+#                      are reached since #541 by the router's explicit acronym
+#                      seams, derived from this row and the others like it, so
+#                      the row itself stays left-bounded (`AWS-JWT-2Verifier`).
+#   `turnstile|captcha` 4 new of 5 / 0 npm. The bot gate in front of login; the admin
+#                      repo verifies it server-side in src/server/turnstile.ts.
+#   NOT A ROW: `password`. 3 of its 4 real code hits are already under auth/, and
+#   the bare word also reaches docs screenshots (`reset-password__phone-375.png`).
+#
+# ⑦ AUTHORIZATION GATES (scope added by the Lettuce Codex conductor, from admin
+#   lanes AUTH-05). The admin repo's src/lib/rbac/ is not on any pushed branch, so
+#   it could not be measured directly. What the corpus does say:
+#   `rbac` IS ANCHORED AND `authz` IS NOT, AND THE DIFFERENCE WAS MEASURED. Bare
+#   `rbac` matched playwright's `browserBackend.js`: "browse-rBac-kend",
+#   case-insensitively, so `userBackend.ts` and `headerBackground.tsx` would too.
+#   That is a common camelCase seam, the `rls`/`urls` lesson again. `authz` has no
+#   such seam (0 npm), so it stays bare and keeps `requireAuthz.ts`.
+#   The role/permission/policy row is limited to LOGIC EXTENSIONS on purpose:
+#   `roles.json` / `permissions.json` are usually test fixtures, and a
+#   `policies/privacy/page.tsx` legal page is not a gate. Real hits: 6 `role.py`
+#   ORM models (liquid-manzana) are the 6 new; src/server/auth/policy.ts was
+#   already auth/. The
+#   npm side is the browser Permissions API (chromium-bidi), the accepted
+#   over-match.
+#   ⚠️ `.tsx`/`.jsx` ARE IN SCOPE FOR EVERYTHING EXCEPT `polic(y|ies)`. The first
+#   cut excluded them from the whole row, to keep legal `policies/` pages out, and
+#   /codex-review on PR #439 caught the cost: a Next.js server-component gate,
+#   `src/access-control/RequireRole.tsx`, fell through to UI FEATURE / none. A
+#   role-checking component in a gate DIRECTORY is the gate. So the row splits in two: legal pages
+#   live under `policies/`, not under `permissions/` or `access-control/`, and
+#   only the policy row keeps the logic-only extension list.
+#   RESIDUAL, pinned as a case: a gate named only by its FILE, e.g.
+#   `src/components/RequireRole.tsx` / `PermissionGate.tsx`, is still UI / none.
+#   Matching `*Role*` / `*Permission*` inside names is a separate design with an
+#   unmeasured false-positive cost (round 3 refuted it as a blocker).
+#   Known, accepted: `payments/authorization.ts` matches this AND a MONEY row, and
+#   the AUTH route wins. Both are full + codex, so the only difference is AUTH's
+#   full-range re-review on a payment file.
+#   NOT LISTED: bare `authoriz` — all 6 real hits are PAYMENT
+#   authorization (`deposit/authorize-commit`), which is money, not access.
+(^|/)\((auth|authentication|log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sign[-_]?up|register|forgot[-_]?password|reset[-_]?password|(verify|confirm)[-_]?email|callback|mfa|2fa|otp)\)/	AUTH/SECURITY	full	true
+(^|/)app/(.*/)?_?(auth|authentication|log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sign[-_]?up|register|forgot[-_]?password|reset[-_]?password|(verify|confirm)[-_]?email|callback|mfa|2fa|otp)/	AUTH/SECURITY	full	true
+(^|/)pages/(.*/)?_?(auth|authentication|log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sign[-_]?up|register|forgot[-_]?password|reset[-_]?password|(verify|confirm)[-_]?email|callback|mfa|2fa|otp)(/|\.[a-z]+$)	AUTH/SECURITY	full	true
+(^|/)routes/(.*[/.])?_?(auth|authentication|log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sign[-_]?up|register|forgot[-_]?password|reset[-_]?password|(verify|confirm)[-_]?email|callback|mfa|2fa|otp)[/.]	AUTH/SECURITY	full	true
+(^|/)app/(.*/)?\([^/)]+\)/layout\.[jt]sx?$	AUTH/SECURITY	full	true
+(^|/)proxy(\.[a-z0-9_-]+)*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|go|rb|rs|java|kt|php|cs|swift)$	AUTH/SECURITY	full	true
+(^|/)app/actions\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$	AUTH/SECURITY	full	true
+(^|/)security/	AUTH/SECURITY	full	true
+(^|[/_.-])(mfa|totp|jwt)	AUTH/SECURITY	full	true
+turnstile|captcha	AUTH/SECURITY	full	true
+(^|[/_.-])rbac|authz	AUTH/SECURITY	full	true
+(^|/)(authori[sz]ation|access[-_]?control|acls?|permissions?|roles?)(/(.*/)?[^/]+)?\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rb|go|sql|rego)$	AUTH/SECURITY	full	true
+(^|/)polic(y|ies)(/(.*/)?[^/]+)?\.(ts|mts|cts|js|mjs|cjs|py|rb|go|sql|rego)$	AUTH/SECURITY	full	true
+#
+# ⑨ KEYS, SIGNERS AND CUSTODY (#541, LCX 1.9g). Code that holds or uses a private
+#   key is AUTH/SECURITY wherever it lives. Before these rows it derived from its
+#   DIRECTORY, so key handling under `frontend/…` or `utils/` routed as UI FEATURE
+#   or STANDARD FEATURE with codex:false. Two LMZ PRs show the cost: 1.25a
+#   (`contracts/scripts/lib/signer.ts`, `mainnet-key.ts`) and #229, the Fireblocks
+#   bridge (OBS-98). Both were escalated by hand.
+#   Measured on 7,822 tracked paths from nine checkouts (liquid-manzana,
+#   liquid-acre-wallet + admin + marketplace, liquid-referrals, liquidlabs-wallet,
+#   ConsumerSurge, LettuceBudget, lettuce-codex): every non-doc hit is real key,
+#   signer, custody or secrets-carrying deploy code. Examples:
+#   `utils/signers/fireblocks.py`, `packages/lib/src/signer/signerOperations.ts`,
+#   `app/services/custody/self_custody.py`,
+#   `ecs-task-definitions/paymaster-task-def.json`.
+#   Task definitions are in the list because they name the secrets a service
+#   loads (Secrets Manager ARNs, env). Changing one changes what a container can
+#   reach.
+#   STRICTEST-WINS IS WHAT MAKES THESE BEAT THE UI ROWS. ROW ORDER DOES NOT. The
+#   router tests every row against every file and keeps the highest-ranked
+#   route. Nothing short-circuits except docs precedence (.md/.mdx/LICENSE). So
+#   `keys/page.tsx` matches both `\.tsx$` (UI, 3) and `(^|/)keys?/` (AUTH, 5),
+#   and AUTH is what it reports. Pinned in route-keys.test.sh.
+#   BOUNDARIES. Short words are bounded on both sides with the `[/_.-]` class
+#   (the rls lesson): `vaultline.css`, `designer.tsx` and `taskdefaults.ts`
+#   match nothing. EXCEPT the acronyms kms and hsm, which are bounded on the
+#   LEFT only, the canon convention for acronym rows (rls, mfa|totp|jwt, rbac).
+#   Concatenated acronyms (`AWSKMSClient`) have no seam for any camelCase rule to
+#   find, so the router seams every acronym these rows define explicitly
+#   (ACRONYMS in route-from-diff.sh): `AWS-KMS-Client`. Round 3 tried a one-sided
+#   boundary on EITHER side here instead, and round 4 found `AWSKMS2Client`, which
+#   has neither. Explicit tokens closed the class, and a generated matrix in
+#   route-keys.test.sh pins every token x prefix x suffix x separator shape.
+#   `vault` keeps both sides, because it is an English word (`vaultline`).
+#   `key` appears only as a DIRECTORY, `(^|/)keys?/`, or inside a
+#   compound (`private-key`, `mainnet_key`, `wallet-key`, `keystore`). So
+#   `KeyboardShortcut.tsx`, `monkey.ts` and `keyboard/` stay UI / STANDARD.
+#   NOT A ROW: `secrets?[-_]?manager`. The `secret` row above already matches it,
+#   and a duplicate row could be deleted without any test noticing. The issue's
+#   case (`utils/signers/secrets_manager.py`) is pinned instead.
+#   RESIDUAL: the unanchored words (custody, fireblocks) also reach docs that are
+#   not .md, e.g. a flowchart `.html` or a `.png` screenshot under docs/. Docs
+#   precedence covers only prose extensions, so those escalate. That is 4 files in
+#   the corpus. It costs a review and loses nothing, so it is accepted.
+#   A project's OWN key paths, such as LMZ's `utils/erc3643_driver.py`, carry no
+#   generic word. They go in the fork-local extension file, not here. See
+#   ROUTE-TABLE EXTENSION in route-from-diff.sh and patterns/hooks-guardrails.md.
+(^|[/_.-])signers?([/_.-]|$)	AUTH/SECURITY	full	true
+private[-_]?keys?	AUTH/SECURITY	full	true
+mainnet[-_]?keys?	AUTH/SECURITY	full	true
+wallet[-_]?keys?	AUTH/SECURITY	full	true
+key[-_]?stores?	AUTH/SECURITY	full	true
+(^|/)keys?/	AUTH/SECURITY	full	true
+(^|[/_.-])vaults?([/_.-]|$)	AUTH/SECURITY	full	true
+(^|[/_.-])(kms|hsm)	AUTH/SECURITY	full	true
+custod(y|ial|ian)	AUTH/SECURITY	full	true
+fireblocks	AUTH/SECURITY	full	true
+mnemonic	AUTH/SECURITY	full	true
+seed[-_]?phrase	AUTH/SECURITY	full	true
+(^|[/_.-])task[-_]?def(inition)?s?([/_.-]|$)	AUTH/SECURITY	full	true
+# KEY NAMES AND KEY MATERIAL, plus the camelCase seam (/codex-review of #562).
+#   The first cut missed `KmsClient.tsx`, `VaultClient.tsx`, `WalletSigner.tsx`
+#   (matching ignores case, so a capital was never a boundary), and key code named
+#   without any of the words above: `key-manager.ts`, `keypair.ts`,
+#   `signing-key.ts`, and key files themselves (`certs/prod.key`, `prod.pem`).
+#   The seam is fixed in the ROUTER, not here: every path is also matched with `-`
+#   at each lower->Upper hump, so these rows and the ones above see
+#   `Wallet-Signer`. See HUMPFORM in route-from-diff.sh. The rows below add the
+#   names and extensions. Measured: 0 hits in the 7,822-path corpus, so no false
+#   positive was found and the cases are pinned in route-keys.test.sh. A private
+#   key should never be committed at all, so when one appears in a diff it
+#   deserves the full review. (An earlier draft said these are "exactly what
+#   hooks-guardrails.md step 4 gitignores". That is true only of `*.pem` and
+#   `*.key`. /codex-review round 3 caught the overclaim. Widening step 4's ignore
+#   list is a separate change to the vended install check.)
+(^|[/_.-])key[-_]?(pairs?|managers?|rings?|gen|generators?|loaders?|material|rotation)([/_.-]|$)	AUTH/SECURITY	full	true
+(^|[/_.-])signing[-_]?keys?([/_.-]|$)	AUTH/SECURITY	full	true
+#   Round 2 added PKCS#8 (`.p8`, `.pk8`; an App Store Connect / APNs key is a
+#   `.p8`) and OpenSSH's default private-key names (`id_rsa`, `id_ed25519`, …,
+#   with the `_sk` hardware variants). The public half (`.pub`) is not a secret
+#   and stays out. Round 3 added PuTTY's `.ppk` and a trailing backup suffix
+#   (`.bak`, `.old`, `.orig`, `.backup`, `.save`, `.tmp`, a number), because a
+#   copied key is still a key: `id_ed25519.bak`, `prod.p8.old`. The suffix list is
+#   closed on purpose: `messages.key.ts` is an i18n file, not a key.
+\.(pem|key|p8|pk8|p12|pfx|jks|ppk)(\.(bak|old|orig|backup|save|tmp|[0-9]+))?$	AUTH/SECURITY	full	true
+(^|/)id_(rsa|dsa|ecdsa|ed25519)(_sk)?(\.(bak|old|orig|backup|save|tmp|[0-9]+))?$	AUTH/SECURITY	full	true
+#
+# ⑧ AUDIT-TRAIL WRITERS — full + codex, but NOT the AUTH/SECURITY route.
+#   Same shape as the MONEY and enforcement-tier rows: route stays STANDARD
+#   FEATURE, rigor full, codex true. The review DEPTH is identical to AUTH. What
+#   this shape declines is AUTH's other half, the ban on scoped re-review (every
+#   round re-reads the full range, the #130 cost multiplier). An audit writer's
+#   failures are dropped, forged or leaked trail rows. The admin repo's writer
+#   holds the RLS-bypassing service-role client (per admin lane AUTH-05), so
+#   those deserve a second model.
+#   But the same directories hold Discord formatters and read-only viewer pages
+#   (`(panel)/audit/page.tsx`), and those do not need the access-control hat or
+#   its re-review cost. An audit writer that also decides access is under
+#   auth/ or security/ anyway (apps/marketplace/lib/security/audit-emit.ts).
+#   22 real / 0 npm: packages/lib/src/audit/*, src/server/audit.ts,
+#   audit-queries.ts, audit_log.py, proposal_audit_log.py and its immutability
+#   The separator admits `.` as well, so `audit.writer.ts` and `audit.log.ts`
+#   match too (found by /codex-review on #439; zero change on the corpus).
+#   The suffix form has NO left boundary (round 3): `createAuditLog.ts`,
+#   `writeAuditEvent.ts`, `proposalAuditLog.py` are camelCase writers. The
+#   required suffix already keeps out `annual_audit.py` and `auditor.py`; 0 npm.
+#   migration. DELIBERATELY NOT bare `audit`: liquid-manzana's `annual_audit` and
+#   `auditor` are a property-finance domain (an annual financial audit), 10 files,
+#   not a security trail; `auditorium/` is the obvious near-miss.
+#
+#   RESIDUAL, stated because nothing here can reach it: the service-role client
+#   itself (`lib/supabase/admin.ts`, `src/server/supabase.ts`) is a CONTENT
+#   property, like the 26 RLS migrations the rls row cannot see. No filename says
+#   "bypasses RLS".
+(^|/)audit(/|\.[a-z]+$)|audit[-_.]?(logs?|trail|events?|emit|writer|queries)	STANDARD FEATURE	full	true
+
+# ── MONEY ─ complexity-gated /codex (focus money); route stays STANDARD ──
+#
+# THE VOCABULARY PROBLEM (2026-08-21, from a referral-platform fork's audit).
+# These rows are NAME-based, and every money domain names its money differently.
+# The list below covered payment/billing/ledger/wallet/transaction — so a fork
+# whose money code is called `settlement`, `rewards`, `payout` or `attribution`
+# derived STANDARD FEATURE + standard rigor + NO codex on the code that decides
+# who is owed what. That is the UNDER-enforcement direction, and it is silent:
+# nothing tells a fork its most dangerous paths are getting ordinary review.
+# Measured on that fork: 20 of 22 common money vocabularies missed.
+#
+# UNANCHORED substrings, matched case-insensitively (route-from-diff uses
+# `grep -qiE`). A first cut anchored these `(^|/)` — "must start a path segment"
+# — and review caught that it re-opened the very gap this row set exists to
+# close: `referral-rewards/`, `agent-payouts/`, `user-earnings.ts` and
+# `computeSettlement.ts` all still derived standard rigor and NO codex, because
+# COMPOUND names are how these domains actually name things. Worse, the comment
+# here disclosed only the over-match direction as "known", leaving the SILENT
+# under-match direction undocumented — the exact asymmetry this change exists to
+# correct.
+#
+# Collisions are REAL and accepted, not "only four" — an earlier draft of this
+# comment claimed a count it had not exhaustively measured, which is its own
+# small version of the same sin. Known: `unsettled` and `refundable` (money
+# anyway, SHOULD escalate); `deposition`, `machine-learning`, `decommission`
+# (not money, escalate anyway). Assume the list is incomplete.
+#
+# `earning` and `commission` are bare too, and that is a DELIBERATE reversal.
+# A first cut gave them negative-character boundaries — `(^|[^l])earning`,
+# `(^|[^e])commission` — to dodge `machine-learning` and `decommission`. Review
+# caught that this created a DEAD ZONE: the boundary excludes any compound whose
+# preceding word ends in that letter, so it missed
+#   referralEarnings.ts    ("referral" ends in l)
+#   affiliateCommission.ts ("affiliate" ends in e)
+#   finalEarnings, saleCommission, tradeCommission, overrideCommission...
+# i.e. the two names most central to the referral/affiliate platform whose audit
+# motivated this entire row set. The cleverness bought a loud, bounded false
+# positive and paid for it with a silent miss on the primary use case — the
+# wrong trade under this file's own doctrine.
+# So: `machine-learning/` and `decommission/` DO now derive full+codex. That is
+# the accepted cost. It is visible on the first review, and a fork that cares
+# overrides with a tighter row; a missed payout path is visible to nobody.
+#
+# Deliberately NOT added at all, because they over-match ordinary code and the
+# #130 lesson is that a loose money/auth pattern escalates whole parents and
+# burns millions of tokens:
+#   fee      -> coffee, feed, feedback        tax   -> syntax, taxonomy
+#   order    -> border, reorder, recorder     balance -> load-balancer, rebalance
+# Two SHIPPED terms are known-noisy and kept anyway, named so a fork can weigh
+# them rather than discover them: `pricing` catches marketing pages
+# (`app/pricing/page.tsx`) and `attribution` catches analytics/credits code.
+# Both are money-adjacent often enough to be worth it; a fork that disagrees
+# drops the row.
+# A fork that genuinely has `fees/` or `orders/` adds them ANCHORED to a
+# directory (e.g. `(^|/)fees/`) rather than as a bare substring.
+#
+# KNOWN, ACCEPTED OVER-MATCH DIRECTION: substring matching means a sibling like
+# `settlement-ui/` also derives full+codex (route ranks UI, requirements union),
+# as do `unsettled` and `refundable`. That is deliberate. The two failure directions are not
+# symmetric — under-enforcement on money is SILENT and ships wrong numbers;
+# over-enforcement is LOUD and merely costs tokens.
+# The radius is NOT bounded to segment starts. These are bare substrings matched
+# anywhere in the path, so `useSubscription.ts`, `e-learning/`, `deposition/`
+# and `app/pricing/page.tsx` all escalate too. An earlier draft of this comment
+# claimed a segment bound — true of the anchored first cut, false once the
+# anchors came off, and the suite asserts the contradiction directly. #130's
+# bare `api/` remains the cautionary case for a DIFFERENT reason: it escalated
+# whole admin PARENTS structurally, where these escalate individual files by
+# name. A fork that wants its money-UI excluded overrides with a tighter row
+# (e.g. `(^|/)settle[a-z]*[/.]`) — knowing that tightening re-opens the
+# compound-name dead zone documented below.
+#
+# ⚠️ CANON CANNOT ENUMERATE YOUR DOMAIN'S WORDS. The install step in
+# patterns/hooks-guardrails.md requires every fork to VERIFY its own money paths
+# derive full+codex, and to add the rows that don't. Do not assume this list
+# covers you — run the check.
+# ── MONEY SCOPE (#349) — declare WHERE your money lives, opt-in ───────────────
+#
+# THE DEFECT THIS EXISTS FOR, in both directions, both MEASURED:
+#   OVER-match   `frontend/apps/marketplace/src/redux/wallet/index.ts` — a Redux
+#                slice — derived full+codex. So did `app/dashboard/wallet/page.module.css`,
+#                a stylesheet. A cosmetic CSS change pulled 24 agents plus a
+#                mandatory Codex pass.
+#   UNDER-match  liquid-manzana's payment service is called `paymaster`. The rule
+#                is `(^|/)payment`, which never matches it, so a purchase-atomicity
+#                fix — buyer credited and COMMITTED before the charge, with no
+#                compensating transaction anywhere in the service — derived
+#                `standard` + codex:false. Over that PR's seven changed paths,
+#                `grep -icE 'wallet|payout|withdraw|deposit|payment|ledger'`
+#                returned 0.
+#
+# ⚠️ ANCHORING DOES NOT FIX THE OVER-MATCH, and the issue title says "unanchored",
+# so this is the trap. MEASURED: `(^|/)wallet` STILL matches
+# `frontend/apps/marketplace/src/redux/wallet/index.ts`, because the offender is a
+# path SEGMENT literally named `wallet/`. Adding `(^|/)` to the bare words leaves
+# the reported symptom exactly in place while making the issue read as fixed.
+#
+# AND THE TWO DIRECTIONS TRADE AGAINST EACH OTHER under any substring scheme:
+# loosen and a frontend slice pays full+codex forever; tighten and a payment
+# service routes as ordinary work, invisibly. Tightening the vocabulary makes the
+# SILENT failure worse — and the unanchored `wallet` row is the very rule that
+# would have caught the manzana case had it touched `wallet_service.py`. That is
+# the signal the MECHANISM is wrong rather than the word list, which is why the
+# fix is not a spelling.
+#
+# HOW IT WORKS. Add one or more `MONEY-SCOPE` rows naming the roots where money
+# code actually lives. MONEY rows then fire ONLY inside them. Canon ships NONE, and
+# with none declared this is inert — behaviour is identical to before #349, so no
+# fork loses enforcement by upgrading. Narrowing is opt-in and lives in a file that
+# itself routes full+codex.
+#
+#   ^(backend|supporting)/	MONEY-SCOPE	none	false
+#
+# (That is liquid-manzana's shape, arrived at independently as its #130 deviation
+# and running there for weeks.) A fork whose money code is named something canon
+# never guessed closes its own UNDER-match the same way it always could — by adding
+# a row — except the row is now `MONEY` rather than `STANDARD FEATURE`:
+#
+#   paymaster	MONEY	full	true
+#
+# CANON CANNOT ENUMERATE YOUR DOMAIN'S WORDS and it cannot guess your layout
+# either. The vocabulary below stays broad on purpose; the scope is how you make it
+# precise without making it miss.
+money	MONEY	full	true
+(^|/)payment	MONEY	full	true
+(^|/)transaction	MONEY	full	true
+(^|/)billing	MONEY	full	true
+(^|[^w]|[^o]w|[^n]ow)ledger	MONEY	full	true
+wallet	MONEY	full	true
+settle	MONEY	full	true
+payout	MONEY	full	true
+disburs	MONEY	full	true
+refund	MONEY	full	true
+escrow	MONEY	full	true
+invoic	MONEY	full	true
+withdraw	MONEY	full	true
+deposit	MONEY	full	true
+commission	MONEY	full	true
+earning	MONEY	full	true
+reward	MONEY	full	true
+subscription	MONEY	full	true
+pricing	MONEY	full	true
+checkout	MONEY	full	true
+fraud	MONEY	full	true
+chargeback	MONEY	full	true
+attribution	MONEY	full	true
+# ── PAYOUT AND ISSUANCE WORDS (#594, Liquid Manzana field finding) ────────────
+# `distribution_service.py` and `tranche_distributions.py` book investor payouts,
+# and both derived STANDARD FEATURE / standard / no codex. So did an issuance-
+# readiness change, which decides who gets tokens. Charles, 2026-11-09: canon
+# covers distribution and ledger services, so every project gets them.
+#
+# These rows only ADD matches. Requirements are a union, so a path that matched
+# another row before still derives at least what it did; nothing derives lower.
+# `ledger` above lost its `(^|/)` anchor for the same reason the 2026-08-21 rows
+# never had one: `ledger_service.py` matched, `account_ledger.py` and
+# `services/tx_ledger_dao.py` did not.
+#
+# ACCEPTED OVER-MATCH, named so a fork can weigh it: `distribut` also catches
+# `distributed_cache.py`, `distributed-tracing/` and `redistribute_layout.tsx`.
+# That is loud and costs tokens; a missed payout path is visible to nobody. A
+# fork that has much distributed-systems code declares a MONEY-SCOPE, or drops
+# the row and adds `distribution` alone.
+#
+# THE CROSS-SEAM MATCH. Rows match case-insensitively, so a word can be assembled
+# from the end of one camelCase word and the start of the next, in a name that
+# holds no such word. Three rows here would have done it on common names:
+#   mint        adminTools.ts, adminTable.tsx   (`admin` + any capital-T word)
+#   ledger      knowledgeRepo.ts, acknowledgeRequest.ts
+#   redempt     sharedEmptyState.tsx, filteredEmptyList.tsx
+# Each is shaped to refuse that and nothing else:
+# - `mint` (and mints, minted, minting, mintable) must stand alone between
+#   non-letters: `mint_status.py`, `token-mint/`, `mints.sql`. Escalating every
+#   admin tree would be the #130 failure.
+# - `ledger` is refused only after `now`, the tail of `knowledge`. It is NOT
+#   bounded: `subledger.py` and `cashflowledger.py` still match.
+# - `redemption` is spelled out, which no two words assemble by accident.
+# camelCase stays covered, because every row is also matched against the humped
+# form of the path: `assetMint.ts`, `mintAsset.ts` and `nowLedger.ts` match.
+# KNOWN DEAD ZONE, stated because it is the silent direction: an all-lowercase
+# run-on of `mint` such as `assetmint.py`, `tokenmint/` or `unminted.py` is NOT
+# matched. A fork that names its files that way adds its own row to
+# route-table.local.tsv.
+# ACCEPTED OVER-MATCH: a name that STARTS with `min` + `Table` (`minTable.ts`)
+# reads as `mintable`, and `pledgeRoute.ts` as `ledger`. No case-insensitive
+# pattern can tell them apart without missing a real `mintable.ts` or a run-on.
+distribut	MONEY	full	true
+tranche	MONEY	full	true
+dividend	MONEY	full	true
+redeem	MONEY	full	true
+redemption	MONEY	full	true
+issuance	MONEY	full	true
+(^|[^a-z])mint(s|ed|ing|able)?([^a-z]|$)	MONEY	full	true
+
+# ── ENFORCEMENT TIER ─ full rigor + mandatory codex; route stays STANDARD ──
+#
+# THE FILES THE DOCTRINE CALLS MOST CONSEQUENTIAL WERE GRADED SHALLOWEST
+# (#250, #287). Before these rows, a diff touching nothing but the enforcement
+# layer derived STANDARD FEATURE / standard / codex:false — the same depth a
+# copy change gets. Measured on the branch fixing #150/#180, whose entire
+# subject was the security-classification surface:
+#
+#   .claude/hooks/route-from-diff.sh     -> STANDARD FEATURE standard codex=false
+#   .claude/hooks/route-table.tsv        -> STANDARD FEATURE standard codex=false
+#   .claude/hooks/git-doctrine-guard.sh  -> STANDARD FEATURE standard codex=false
+#   .claude/hooks/admin-merge-gate.sh    -> STANDARD FEATURE standard codex=false
+#
+# THE CLASSIFIER WAS NOT ON ITS OWN LIST. A defect introduced into
+# route-from-diff.sh SUPPRESSES THE EVIDENCE OF ITSELF: the derived route is
+# consumed by admin-merge-gate.sh condition 4, by review-adversarial.js (#119),
+# and by build-rules-digest.sh, so a change that breaks classification is
+# reviewed under the classification it just broke. #131, #150 and #180 all
+# landed under that condition.
+#
+# WHY THIS SHAPE AND NOT AUTH/SECURITY. Three shapes were weighed (#250). This
+# is the MONEY-ROW shape — route stays STANDARD FEATURE, rigor full, codex true
+# — and the deciding difference is NOT review depth, which is identical. It is
+# that AUTH/SECURITY additionally FORBIDS SCOPED RE-REVIEW: rounds 2+ re-review
+# the full range every round instead of the fix range (solo-dev-mode.md
+# condition 2). That is the #130 cost multiplier — the mechanism that turned a
+# .tsx/.scss diff into a 4.3M-token review — and this tier is edited constantly
+# in this repo, where the hooks ARE the product. A blanket AUTH/SECURITY row
+# would also sweep in session-context.sh and capture-correction.sh, which are
+# advisory and fail-open, alongside the blocking guards.
+#
+# NOT the self-merge argument. An earlier draft of #250 rejected AUTH/SECURITY
+# because it "revokes self-merge on every hook PR permanently". That was read
+# off the stale comment corrected at the top of this file and it is FALSE under
+# condition 4 as it stands. The reasoning above does not depend on it.
+#
+# DELIBERATELY NOT INCLUDED, so this is a visible decision and not an omission:
+#   .github/workflows/   1 tracked file, and a diff that DELETES A CI JOB is at
+#                        least as consequential as a hook change. Excluded only
+#                        because it is edited in nearly every infrastructure PR
+#                        here and the codex-on-the-critical-path cost is real.
+#   scripts/             24 tracked files. The check-*.ts deterministic checkers
+#                        are enforcement by the same argument; the rest of the
+#                        directory is not, and no pattern separates them without
+#                        enumerating, which is the maintenance-drift shape #250
+#                        option 2 was rejected for.
+# Both want a measurement before a row, not an intuition. Tracked as the next
+# decision on #287 rather than folded in silently here.
+#
+# ── #390: THE THREE ROWS BECAME ONE, AND THE OMISSIONS WERE NOT ON THE LIST ──
+#
+# The block above names .github/workflows/ and scripts/ as DELIBERATE exclusions.
+# Everything else under .claude/ was not a decision at all — it was simply never
+# considered, and it was found downstream. Measured before this row:
+#
+#   .claude/settings.json        -> STANDARD FEATURE standard codex=false
+#   .claude/launch-state         -> STANDARD FEATURE standard codex=false
+#   .claude/integration-mode     -> STANDARD FEATURE standard codex=false
+#   .claude/sandcastle/*.js      -> STANDARD FEATURE standard codex=false
+#
+# settings.json REGISTERS EVERY HOOK; launch-state selects the per-PR review
+# MODEL; integration-mode selects WHERE the deep review runs. All three were
+# amendable at `standard` with no codex pass, by the same argument that put the
+# hooks themselves in this tier — the classifier was not on its own list, and
+# neither were the markers that select the reviewer.
+#
+# ENUMERATING THE SUBDIRECTORIES IS WHAT LEFT THEM OUT, so the three rows
+# (hooks/, workflows/, ci/) collapse into one anchored prefix. A fourth
+# enumeration would only move the edge; this is the same lesson as #389 in the
+# same session — close the class, not the instance. The anchored `\.` is load-
+# bearing exactly as before (#130): a bare dot admits a one-character prefix,
+# and the near-miss cases below fail if the backslash is ever dropped.
+#
+# THE COST, MEASURED over the last 300 commits on main, because this file asks
+# for a measurement and not an intuition:
+#
+#   commits touching .claude/ at all                     100
+#     already full+codex (a hooks/workflows/ci file too)   94
+#     NEWLY escalated by this row                           6   (2.0%)
+#
+#   for comparison, the two exclusions above:
+#     .github/workflows/                                   31   (10.3%)
+#     scripts/                                             33   (11.0%)
+#
+# So this row costs about a fifth of what the declined ones would, because the
+# high-churn part of the tier was already in it. The volatile session markers
+# cannot be swept in: .claude/declared-mode and .claude/current-ticket are
+# GITIGNORED, so they never appear in a diff.
+#
+# A ROW ALONE DOES NOT REACH THE `.md` FILES. Docs precedence returns before
+# this table is consulted, so .claude/skills/**/SKILL.md and .claude/agents/*.md
+# derived TYPO/DOC / `none` regardless of any row here. That half is fixed in
+# route-from-diff.sh's ENFORCEMENT-TIER EXEMPTION, and the two are required
+# together: the exemption makes those files non-doc, and this row is what they
+# then match.
+(^|/)\.claude/	STANDARD FEATURE	full	true
+
+# ── WHY `none`, AND WHY `STANDARD FEATURE` DID NOT MOVE WITH THEM (#324) ──────
+#
+# The adversarial review runs IF AND ONLY IF rigor is `full`. TYPO/DOC and
+# UI FEATURE are therefore `none`: nothing heavier than the implementing agent's
+# self-review with its route's hat is owed there. Measured over 180 merged PRs /
+# 632 files in liquid-acre-wallet, that is ~59% of PRs (45.0% TYPO/DOC + 13.9%
+# UI FEATURE) which stop seeing a heavyweight reviewer.
+#
+# `light` IS GONE AS A VALUE, and its removal is the point rather than a tidy-up.
+# rigor only takes effect WHEN A REVIEW RUNS, so on a docs-only PR `light` never
+# fired — its real job was as the floor in a union. But it did not READ that way:
+# wallet PR #988 derived TYPO/DOC/light and the agent escalated to a full
+# adversarial pass, reasoning in writing that "light" was insufficient for a
+# close-out trail. It read a floor marker as an instruction to review lightly.
+# `none` cannot be misread the same way. (The TOKEN is still accepted by the
+# parsers, for forks whose tables have not re-synced — it is only unused here.)
+#
+# ⚠️ `STANDARD FEATURE` STAYS AT `standard`, DELIBERATELY. It is the most
+# tempting row to move and the most dangerous, because it is not merely a route:
+# it is the CATCH-ALL for every file matching no pattern above, and this file's
+# own header calls it "the safe default that fires all gates". Measured on the
+# same corpus:
+#
+#   files matching NO route row:                190 of 632   (30.1%)
+#   after adding the .claude/hooks/ row:        170 of 632   (26.9%)
+#
+# Still inside that catch-all: apps/marketplace/ logic, packages/lib/,
+# packages/uphold/ (the PAYMENT VENDOR package), .github/workflows/ and
+# .claude/settings.json. Setting it to `none` would silently un-review roughly a
+# quarter of the codebase — and silently is the operative word, since nothing
+# reports that a file fell through to the default. Union semantics are
+# `none < light < standard < full`, max wins, so a mixed docs-and-API diff still
+# takes `full` and a mixed docs-and-unmatched diff still takes `standard`.
+
+# ── UI FEATURE ─ rigor `none` + UX hat (design-review) ──
+\.tsx$	UI FEATURE	none	false
+\.jsx$	UI FEATURE	none	false
+(^|/)components/	UI FEATURE	none	false
+\.css$	UI FEATURE	none	false
+\.scss$	UI FEATURE	none	false
+
+# ── TYPO / DOC ─ rigor `none`; only when the WHOLE diff is docs ──
+\.mdx?$	TYPO/DOC	none	false
+(^|/)docs/	TYPO/DOC	none	false
+# NOT EVERY .txt IS PROSE, and this row only went live on 2026-09-01 when the
+# `continue` that made it unreachable was removed — so the exposure is CREATED
+# by that fix and is repaired in the same change. A dependency pin and a build
+# definition are supply-chain surfaces: editing one changes what gets
+# installed or how it is built. Measured before this row existed:
+#   requirements.txt   STANDARD FEATURE/standard -> TYPO/DOC/light
+#   CMakeLists.txt     STANDARD FEATURE/standard -> TYPO/DOC/light
+# Rank union takes the STRICTEST match, so this row beats TYPO/DOC on the same
+# file. It sits ABOVE the .txt row for readability only — order does not
+# matter to the union, rank does.
+# THE NAME IS MATCHED ANYWHERE IN THE BASENAME, not anchored to its start. The
+# first form was `(^|/)(requirements[^/]*|constraints[^/]*|CMakeLists)\.txt$`,
+# which anchored `requirements` at the START of the basename — so the row that
+# exists to close the .txt exposure closed only part of it. Measured: with that
+# anchor, `dev-requirements.txt`, `test-requirements.txt`, `pip-requirements.txt`
+# and `conanfile.txt` all still derived TYPO/DOC + light, and every one of them
+# was STANDARD FEATURE before the `.txt` row went live — fresh downgrades, in
+# the row written to prevent exactly that. `[^/]*` cannot cross a separator, so
+# the pip-tools `requirements/*.txt` DIRECTORY layout — the most common
+# multi-file pin arrangement — needed its own row rather than a wider basename.
+#
+# The suite missed it because every pinned case happened to satisfy the anchor:
+# `requirements.txt`, `requirements-dev.txt`, `constraints.txt`, `CMakeLists.txt`.
+# A test set drawn from the same intuition as the pattern shares its blind spot,
+# so the cases now include the prefixed and directory forms explicitly.
+(^|/)[^/]*(requirements|constraints)[^/]*\.txt$	STANDARD FEATURE	standard	false
+(^|/)(requirements|constraints)/.*\.txt$	STANDARD FEATURE	standard	false
+(^|/)(CMakeLists|conanfile)\.txt$	STANDARD FEATURE	standard	false
+\.txt$	TYPO/DOC	none	false
+(^|/)LICENSE	TYPO/DOC	none	false
+#
+# ── AUTH-CRITICAL (route-table 1.8, route-from-diff.sh 1.5; LCX 1.9y, #638 §2) ──
+# DECLARATION rows, like MONEY-SCOPE: they classify NOTHING and never change a
+# file's route. They mark the files that owe ONE deep security review on the
+# PR's FINAL head (codex-review.js runs it, piped, xhigh, security prompt, and
+# stamps `security_review:` into its CODEX-VERDICT; admin-merge-gate.sh refuses
+# an auth-critical PR whose block lacks it). Charles, 2026-10-23: money and auth
+# get heavier evidence, not a human click, and "no 25 xhigh runs for a renamed
+# field", so the class is NARROW:
+#   session/token handling · the auth gate/proxy/middleware · RBAC/permission
+#   logic · crypto/hashing/secrets handling · RLS / SECURITY DEFINER
+# The router drops docs, tests/mocks/fixtures/stories, and UI copy and styling
+# (.tsx .jsx .vue .svelte .html, stylesheets, images, locale catalogues) from
+# the class: an auth-adjacent screen or a test takes its normal route. RLS and
+# SECURITY DEFINER are also read from the diff's CONTENT (ROUTE_DIFF_FILE): an
+# added SECURITY DEFINER, ROW LEVEL SECURITY or CREATE/ALTER POLICY line in any
+# .sql file. The rigor/codex columns are not read; written full/true like an
+# AUTH row so an OLDER router that does not know the token only escalates.
+# route-table 1.9 (route-from-diff.sh 1.6; LCX 1.9s, #654): the rows above
+# matched names only, so signature verification and token providers were missed
+# (packages/lib/src/webhooks/verifyWebhookSignature.ts, src/webhooks/
+# verify-signature.ts and src/providers/TokenProvider.tsx all derived false,
+# LAMP #167 round 3, verified High), against the template's "webhook signature
+# verification included". The signature and token-provider rows below close
+# that. A component under an auth directory (src/auth/LoginForm.tsx) is now kept
+# by the router's directory rule, not by a row.
+# session / token handling
+(^|[/_.-])(sessions?|jwts?|csrf|cookies?)([/_.-]|$)	AUTH-CRITICAL	full	true
+(^|[/_.-])(refresh|access|id|auth|bearer|api)[-_]?tokens?([/_.-]|$)	AUTH-CRITICAL	full	true
+(^|/)tokens?(\.[a-z0-9_-]+)*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|go|rb|rs|java|kt|php|cs|swift)$	AUTH-CRITICAL	full	true
+# the auth gate / proxy / middleware
+# route-table 1.10 (LCX 2.0h, #659 item 5; LAMP #167 r4, verified High): these
+# basename rows took ONE final extension, so `auth.server.ts`, `auth.client.ts`
+# and `middleware.server.ts` outside an auth/ directory matched no row and owed
+# no security review. Each basename row (token, middleware, proxy, auth) now
+# takes any chain of infixes (`.server`, `.client`, `.edge`, ...) before its
+# final extension. The token, proxy and auth rows end in the ONE shared INFIX +
+# SET defined at the AUTH/SECURITY middleware rows above (codex r1 on 2.0h:
+# `proxy.edge.tsx` routed AUTH but was not critical; codex r2: `.mts` / `.cts`
+# missed every row). `proxy.py`, `proxy.go` now route AUTH and are critical: a
+# reverse proxy in any language is a gate, and that is the cheap direction.
+# ACCEPTED OVER-ESCALATION: `auth.d.ts`, `auth.config.ts`, `auth.mock.ts`, a
+# `pages/auth.tsx` screen, and a `middleware.config.json` / `middleware.prod.yaml`
+# (the middleware row has taken ANY extension since 1.8; it now takes a chain)
+# are critical too. A review on a type, a screen or a config is the cheap
+# direction; tests, stories and docs stay exempt (the router's AC_NONCRIT and
+# docs precedence). (`SignaturePad.tsx` was already critical, signature row 1.9.)
+(^|/)[_+]?middleware(\.[a-z0-9_-]+)*$	AUTH-CRITICAL	full	true
+(^|/)middleware/	AUTH-CRITICAL	full	true
+(^|/)proxy(\.[a-z0-9_-]+)*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|go|rb|rs|java|kt|php|cs|swift)$	AUTH-CRITICAL	full	true
+(^|/)auth(\.[a-z0-9_-]+)*\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|go|rb|rs|java|kt|php|cs|swift)$	AUTH-CRITICAL	full	true
+(^|/)auth/	AUTH-CRITICAL	full	true
+(^|[/_.-])auth[-_]?(gates?|guards?|proxy|middleware|providers?|handlers?|callbacks?|config|options|utils?|helpers?|service)([/_.-]|$)	AUTH-CRITICAL	full	true
+(^|[/_.-])(guards?|authn|authenticat(e|ion|or))([/_.-]|$)	AUTH-CRITICAL	full	true
+# RBAC / permission logic
+(^|[/_.-])(rbac|abac|authz|acls?|permissions?|roles?|access[-_]?control|authori[sz](e|ation|er))([/_.-]|$)	AUTH-CRITICAL	full	true
+(^|/)polic(y|ies)(/|\.)	AUTH-CRITICAL	full	true
+# crypto / hashing / secrets handling
+(^|[/_.-])(crypto|cipher|encrypt(ion|or)?|decrypt(ion|or)?|hash(ing|er)?|bcrypt|argon2?|scrypt|pbkdf2?|hmac|kms|hsm|secrets?|vaults?|signers?|signing[-_]?keys?|key[-_]?(rotation|management|manager))([/_.-]|$)	AUTH-CRITICAL	full	true
+# signature verification (1.9, #654): a signature is checked or made; a verify-<x>
+# file whose x is a credential is a check, in either order (WebhookVerifier: codex
+# r1 on #660), plurals included (webhook-verifiers, token-refreshers: codex r6). Camel case is split by the router (verifyWebhookSignature reads as
+# verify-webhook-signature).
+(^|[/_.-])(signatures?|sig[-_]?verif(y|ies|iers?|ications?))([/_.-]|$)	AUTH-CRITICAL	full	true
+(^|[/_.-])verif(y|ies|iers?|ications?)[-_]?(webhooks?|tokens?|jwts?|hmacs?|sigs?|otps?|totp)([/_.-]|$)	AUTH-CRITICAL	full	true
+(^|[/_.-])(webhooks?|tokens?|jwts?|hmacs?|sigs?|otps?|totp)[-_]?verif(y|ies|iers?|ications?)([/_.-]|$)	AUTH-CRITICAL	full	true
+# token providers, stores and refreshers (1.9, #654)
+(^|[/_.-])tokens?[-_]?(providers?|stores?|storage|managers?|services?|refresh(ers?|es)?|caches?|handlers?|utils?|helpers?|contexts?)([/_.-]|$)	AUTH-CRITICAL	full	true
+# RLS / SECURITY DEFINER (paths; the content rule is in the router)
+(^|[/_.-])(rls|row[-_]?level[-_]?security|security[-_]?definer)([/_.-]|$)	AUTH-CRITICAL	full	true
